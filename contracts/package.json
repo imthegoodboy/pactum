@@ -8,9 +8,10 @@
     "build": "hardhat build",
     "test": "hardhat test",
     "window": "tsx --env-file=.env scripts/window.ts",
-    "deploy:testnet": "hardhat ignition deploy ignition/modules/Counter.ts --network qorechainTestnet",
+    "deploy:testnet": "hardhat run scripts/deploy.ts --network qorechainTestnet",
     "typecheck": "tsc --noEmit",
-    "dev-account": "tsx scripts/new-dev-account.ts"
+    "dev-account": "tsx scripts/new-dev-account.ts",
+    "check-proof": "tsx scripts/check-proof.ts"
   },
   "dependencies": {
     "@cosmjs/stargate": "^0.39.0",
