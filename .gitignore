@@ -20,3 +20,7 @@ Thumbs.db
 
 # local test output
 web/ui-shots/
+
+# demo video build
+demo/.venv/
+demo/out/

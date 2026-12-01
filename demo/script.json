@@ -1,0 +1,38 @@
+{
+  "voice": "en-US-AndrewMultilingualNeural",
+  "rate": "+4%",
+  "scenes": [
+    {
+      "id": "intro",
+      "text": "This is Pactum: document signing that a quantum computer can't forge, built on QoreChain."
+    },
+    {
+      "id": "landing",
+      "text": "Today's e-signatures rely on keys that a large quantum computer will one day break. When that happens, old signatures stop proving anything. Pactum signs with ML-DSA-87, the post-quantum standard from NIST, using the key in your QoreX wallet. A smart contract on QoreChain checks every signature before it records it, and your document never leaves your device. Even these live numbers are read straight from the contract."
+    },
+    {
+      "id": "create",
+      "text": "Let's create an agreement. I connect QoreX and drop in the document. Pactum fingerprints it right here in the browser, so the file is never uploaded. I add the other signer's QoreChain address, a title, and a deadline. The preview builds the agreement as I go, with a seal drawn from its unique ID. Now I sign. QoreX adds a quantum-safe signature, the transaction lands on QoreChain, and the Pactum contract verifies it with the pqc-Verify precompile before sealing it."
+    },
+    {
+      "id": "sign",
+      "text": "Now the second signer opens the link. If they add a different file, Pactum refuses it before anything is signed. With the right document, they sign in QoreX. Once every party has signed, the agreement is executed, on chain."
+    },
+    {
+      "id": "verify",
+      "text": "Anyone can check a signature for themselves. Pactum fetches the raw transaction, verifies the ML-DSA-87 signature right in the browser, and asks the contract to re-check it live. Every check passes."
+    },
+    {
+      "id": "evidence",
+      "text": "You can also download an evidence file. On the verify page, dropping the document finds every agreement that signed it, and the evidence file can be checked with no network at all."
+    },
+    {
+      "id": "mine",
+      "text": "And My agreements lists everything your account is part of, read from the contract."
+    },
+    {
+      "id": "outro",
+      "text": "Pactum. Signatures that outlast the quantum computer. Try it now on the QoreChain testnet."
+    }
+  ]
+}
