@@ -14,7 +14,7 @@ import { Response, Status, ZERO_HASH, type Action, type Agreement } from "../lib
 import { getAgreement, publicClient } from "../lib/chain";
 import { PACTUM } from "../lib/config";
 import { buildEvidence, evidenceFileName } from "../lib/evidence";
-import { formatDate, formatDateTime, formatRelative, fromUnix, plural } from "../lib/format";
+import { formatDateTime, formatRelative, fromUnix, plural } from "../lib/format";
 import { pendingFor, pendingTerms, removePending, type PendingAction } from "../lib/pending";
 import { actionFor } from "../lib/verify";
 
@@ -112,12 +112,23 @@ function NotOnChain({ id, onSealed }: { id: Hex; onSealed(): void }) {
   );
 }
 
-function deadlineText(a: Agreement): string | undefined {
-  if (a.deadline === 0n) return undefined;
-  const d = fromUnix(a.deadline);
-  if (a.status === Status.Open) return `Open for signatures until ${formatDateTime(d)} (${formatRelative(d)})`;
-  if (a.status === Status.Expired) return `Expired ${formatDateTime(d)}`;
-  return `Deadline was ${formatDate(d)}`;
+function timelineText(a: Agreement): string | undefined {
+  const closed = a.closedAt > 0n ? formatDateTime(fromUnix(a.closedAt)) : undefined;
+  switch (a.status) {
+    case Status.Executed:
+      return closed && `Executed ${closed}, when the last party signed`;
+    case Status.Declined:
+      return closed && `Declined ${closed}`;
+    case Status.Cancelled:
+      return closed && `Withdrawn by the creator ${closed}`;
+    case Status.Expired:
+      return `Expired ${formatDateTime(fromUnix(a.deadline))} before everyone signed`;
+    case Status.Open:
+      if (a.deadline === 0n) return "Open for signatures, with no deadline";
+      return `Open for signatures until ${formatDateTime(fromUnix(a.deadline))} (${formatRelative(fromUnix(a.deadline))})`;
+    default:
+      return undefined;
+  }
 }
 
 function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean }) {
@@ -151,10 +162,10 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
             <p className="muted small">
               Created {formatDateTime(fromUnix(a.createdAt))} by{" "}
               <span className="hash">{shortAddress(evmToQor(a.creator), 12, 6)}</span>. {signed} of {a.parties.length} signed.
-              {deadlineText(a) && (
+              {timelineText(a) && (
                 <>
                   <br />
-                  {deadlineText(a)}.
+                  {timelineText(a)}.
                 </>
               )}
             </p>

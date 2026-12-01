@@ -1025,3 +1025,39 @@ code {
     grid-template-columns: 1fr 200px;
   }
 }
+
+/* An action that reads as a link, aligned with the text around it. */
+.link-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 600 var(--t-sm) / 1.4 var(--sans);
+  color: var(--stamp);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link-btn:hover {
+  color: var(--stamp-deep);
+}
+
+.stack,
+.stack-lg {
+  align-content: start;
+}
+.hash-line {
+  display: block;
+  min-width: 0;
+}
+.hash-label {
+  display: block;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+}
+.copy-btn {
+  font-size: var(--t-xs);
+  font-weight: 500;
+  margin-left: 2px;
+}

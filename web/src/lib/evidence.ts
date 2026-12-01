@@ -8,13 +8,30 @@
  */
 import { decodeFunctionData, getAddress, hexToBytes, sha256, type Address, type Hex } from "viem";
 import { evmToQor, qorToEvm } from "./address";
-import { buildMemo, computeAgreementId, Response, Status, STATUS_TEXT, type Action, type Agreement, type Terms } from "./agreement";
+import {
+  buildMemo,
+  computeAgreementId,
+  Response,
+  Status,
+  STATUS_TEXT,
+  ZERO_HASH,
+  type Action,
+  type Agreement,
+  type Terms,
+} from "./agreement";
 import { fetchNativeTx, findSealingTx, nativeBlockTime, pqcKeyStatus, publicClient } from "./chain";
 import { NETWORK, PACTUM } from "./config";
 import { base64ToBytes, bytesToBase64, decodeHybridTx } from "./hybridTx";
 import { actionFor, loadPqc } from "./verify";
 
 export const EVIDENCE_FORMAT = "pactum-evidence/1";
+
+const ACTION_TITLE: Record<Action, string> = {
+  create: "Creator's signature",
+  sign: "Signature",
+  decline: "Decline",
+  cancel: "Withdrawal",
+};
 
 export interface EvidenceResponse {
   party: Address;
@@ -82,6 +99,24 @@ export async function buildEvidence(a: Agreement): Promise<Evidence> {
       sealedAt: new Date(Number(seal.sealedAt) * 1000).toISOString(),
       sealedBlock: seal.sealedBlock.toString(),
       evmTx,
+    });
+  }
+  // A withdrawal is signed by the creator just like a signature.
+  if (a.cancelTx !== ZERO_HASH) {
+    const hash = a.cancelTx.slice(2).toUpperCase();
+    const [native, key] = await Promise.all([fetchNativeTx(hash), pqcKeyStatus(a.creator)]);
+    if (!native) throw new Error(`Transaction ${hash} is missing from QoreChain.`);
+    responses.push({
+      party: a.creator,
+      partyQor: evmToQor(a.creator),
+      action: "cancel",
+      nativeTx: hash,
+      nativeHeight: native.height,
+      nativeTime: (await nativeBlockTime(native.height)).toISOString(),
+      txRawBase64: bytesToBase64(native.txRaw),
+      pqcPublicKeyBase64: bytesToBase64(hexToBytes(key.publicKey)),
+      sealedAt: new Date(Number(a.closedAt) * 1000).toISOString(),
+      sealedBlock: "0",
     });
   }
   return {
@@ -155,7 +190,7 @@ export async function verifyEvidence(e: Evidence, documentHash?: Hex): Promise<E
       !!d.pqcSignature && !!d.signBytes && mldsa87.verify(base64ToBytes(r.pqcPublicKeyBase64), d.signBytes, d.pqcSignature);
     const ok = hashOk && senderOk && memoOk && sigOk;
     checks.push({
-      title: `${r.action === "decline" ? "Decline" : r.action === "create" ? "Creator's signature" : "Signature"} by ${who}`,
+      title: `${ACTION_TITLE[r.action]} by ${who}`,
       ok,
       detail: ok
         ? `ML-DSA-87 signature valid over transaction ${r.nativeTx.slice(0, 12)}…, sent by this party with the right memo.`

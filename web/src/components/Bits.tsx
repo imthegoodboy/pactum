@@ -4,18 +4,17 @@ import { Status, STATUS_TEXT } from "../lib/agreement";
 export function Hash({ value, label, href }: { value: string; label?: string; href?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <span className="copy" style={{ alignItems: "baseline", flexWrap: "wrap" }}>
-      {label && <span className="xs faint">{label}</span>}
+    <span className="hash-line">
+      {label && <span className="hash-label">{label}</span>}
       {href ? (
         <a className="hash" href={href} target="_blank" rel="noreferrer">
           {value}
         </a>
       ) : (
         <span className="hash">{value}</span>
-      )}
+      )}{" "}
       <button
-        className="btn quiet xs"
-        style={{ minHeight: 24, padding: "0 6px" }}
+        className="link-btn copy-btn"
         onClick={() => {
           void navigator.clipboard?.writeText(value).then(() => {
             setCopied(true);

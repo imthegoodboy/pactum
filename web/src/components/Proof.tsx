@@ -35,7 +35,7 @@ export function SignatureProof({
 
   if (state.status === "idle") {
     return (
-      <button className="btn quiet small" onClick={() => void run()}>
+      <button className="link-btn" onClick={() => void run()}>
         Verify this signature yourself
       </button>
     );

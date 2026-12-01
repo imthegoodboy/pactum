@@ -17,3 +17,6 @@ coverage/
 .DS_Store
 Thumbs.db
 *.log
+
+# local test output
+web/ui-shots/

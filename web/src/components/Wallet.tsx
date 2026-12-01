@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { QOREX_DOWNLOAD_URLS } from "@qorechain/qorex-types";
 import { shortAddress } from "../lib/address";
 import { connectQorex, currentAccount, waitForQorex, WalletError, type WalletAccount } from "../lib/qorex";
@@ -114,6 +114,21 @@ export function useWallet(): WalletApi {
 export function WalletButton() {
   const { state, connect, disconnect } = useWallet();
   const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (menu.current && !menu.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   switch (state.status) {
     case "detecting":
@@ -138,7 +153,7 @@ export function WalletButton() {
       );
     case "connected":
       return (
-        <div style={{ position: "relative" }}>
+        <div style={{ position: "relative" }} ref={menu}>
           <button className="btn secondary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <span className="status executed" aria-hidden>
               <span className="glyph" style={{ width: 8, height: 8 }} />
