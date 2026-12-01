@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "admin": "tsx scripts/admin.ts",
     "e2e": "tsx scripts/e2e.ts",
-    "ui-e2e": "tsx scripts/ui-e2e.ts"
+    "ui-e2e": "tsx scripts/ui-e2e.ts",
+    "agreement": "tsx scripts/show.ts"
   },
   "dependencies": {
     "@cosmjs/stargate": "^0.39.0",
