@@ -2,8 +2,8 @@
  * GET /api/health: whether the relayer is configured and ready. Everything it
  * reports is public chain state anyway (address, balance, window).
  */
-import { json } from "../server/http";
-import { getRelayer, RelayError } from "../server/relayer";
+import { json } from "../http.js";
+import { getRelayer, RelayError } from "../relayer.js";
 
 export async function GET(): Promise<Response> {
   try {

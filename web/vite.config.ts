@@ -3,8 +3,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
 /**
- * Serve api/*.ts in development exactly as Vercel does in production: each
- * file exports Web-standard handlers named after HTTP methods.
+ * Serve the API routes (server/routes/*.ts) in development. Each exports
+ * Web-standard handlers named after HTTP methods; in production Vercel runs
+ * the same routes, bundled by scripts/build-api.mjs, through api/*.js.
  */
 function devApi(): Plugin {
   const readBody = (req: IncomingMessage) =>
@@ -22,7 +23,7 @@ function devApi(): Plugin {
         const match = /^\/api\/([a-z-]+)(?:\?.*)?$/.exec(req.url ?? "");
         if (!match) return next();
         try {
-          const mod = await server.ssrLoadModule(`/api/${match[1]}.ts`);
+          const mod = await server.ssrLoadModule(`/server/routes/${match[1]}.ts`);
           const handler = mod[req.method ?? "GET"];
           if (typeof handler !== "function") {
             res.statusCode = 405;

@@ -11,7 +11,7 @@ import {
   signProofOfPossession,
   type UnifiedAccount,
 } from "@qorechain/sdk";
-import { NETWORK } from "../src/lib/config";
+import { NETWORK } from "../src/lib/config.js";
 
 type Messages = Parameters<EthNativeSigner["sign"]>[0]["messages"];
 

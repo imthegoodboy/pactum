@@ -4,7 +4,7 @@
  * independently. Mirrors contracts/contracts/HybridTx.sol byte for byte.
  */
 import { bytesToHex, sha256, type Hex } from "viem";
-import { concatBytes, fields, ProtobufError } from "./protobuf";
+import { concatBytes, fields, ProtobufError } from "./protobuf.js";
 
 export const PQC_EXT_TYPE = "/qorechain.pqc.v1.PQCHybridSignature";
 export const ML_DSA_87_ALGORITHM_ID = 1n;

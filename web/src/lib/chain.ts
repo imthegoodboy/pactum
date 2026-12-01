@@ -11,9 +11,9 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import type { Agreement, Seal } from "./agreement";
-import { NETWORK, PACTUM, PQC_PRECOMPILES } from "./config";
-import { base64ToBytes } from "./hybridTx";
+import type { Agreement, Seal } from "./agreement.js";
+import { NETWORK, PACTUM, PQC_PRECOMPILES } from "./config.js";
+import { base64ToBytes } from "./hybridTx.js";
 
 export const qorechainDiana = defineChain({
   id: NETWORK.evmChainId,

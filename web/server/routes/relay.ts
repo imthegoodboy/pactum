@@ -4,8 +4,8 @@
  * Seals a QoreX-signed Pactum action on chain. The server fetches the
  * transaction from QoreChain itself; the client only names it.
  */
-import { clientIp, json, rateLimited, readJsonBody } from "../server/http";
-import { getRelayer, RelayError, type RelayInput } from "../server/relayer";
+import { clientIp, json, rateLimited, readJsonBody } from "../http.js";
+import { getRelayer, RelayError, type RelayInput } from "../relayer.js";
 
 export async function POST(req: Request): Promise<Response> {
   if (rateLimited(clientIp(req))) {

@@ -4,7 +4,7 @@ Vite + React app, scaffolded with `npx create-qorechain-dapp web --template full
 
 - `src/lib/`: chain logic shared by the browser, the relayer and the scripts
 - `src/pages/`, `src/components/`: the app
-- `server/`, `api/`: the relayer and its HTTP endpoints (Vercel functions; the dev server serves them too)
+- `server/`: the relayer; `server/routes/` are the HTTP endpoints (the dev server serves them; on Vercel `api/*.js` serves them, bundled by `scripts/build-api.mjs`)
 - `scripts/`: `admin` (relayer operations), `e2e` (live testnet), `ui-e2e` (browser), `agreement` (print one)
 
 ```sh

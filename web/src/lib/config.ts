@@ -1,4 +1,4 @@
-import { PACTUM_ABI, PACTUM_DEPLOYMENT } from "../generated/pactum";
+import { PACTUM_ABI, PACTUM_DEPLOYMENT } from "../generated/pactum.js";
 
 /** QoreChain testnet (qorechain-diana). Every endpoint sends CORS headers. */
 export const NETWORK = {

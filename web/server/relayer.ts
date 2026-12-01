@@ -27,12 +27,12 @@ import {
   type Hex,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { qorToEvm } from "../src/lib/address";
-import { computeAgreementId, labelBytes, parseMemo, Status, type Action, type Terms } from "../src/lib/agreement";
-import { publicClient, qorechainDiana, waitForNativeTx } from "../src/lib/chain";
-import { LIMITS, NETWORK, PACTUM } from "../src/lib/config";
-import { decodeHybridTx, toContractProof } from "../src/lib/hybridTx";
-import { broadcastNative } from "./native";
+import { qorToEvm } from "../src/lib/address.js";
+import { computeAgreementId, labelBytes, parseMemo, Status, type Action, type Terms } from "../src/lib/agreement.js";
+import { publicClient, qorechainDiana, waitForNativeTx } from "../src/lib/chain.js";
+import { LIMITS, NETWORK, PACTUM } from "../src/lib/config.js";
+import { decodeHybridTx, toContractProof } from "../src/lib/hybridTx.js";
+import { broadcastNative } from "./native.js";
 
 // ───────────────────────────── types ─────────────────────────────
 

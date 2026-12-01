@@ -11,6 +11,9 @@ never leaves the signer’s device: only its SHA-256 fingerprint is used.
 Built for the QoreChain “Build Before Q-Day” Developer Fest, **Post-Quantum
 dApp** category.
 
+**Live app: <https://pactum-eight.vercel.app>** (QoreChain testnet; connect QoreX
+switched to Testnet)
+
 ![Pactum home page](docs/screenshots/home.png)
 
 ## Why
@@ -126,6 +129,10 @@ and [docs/audit/](docs/audit/).
 | Live end-to-end | Fresh accounts on qorechain-diana: create, sign, execute, decline, withdraw, idempotent relaying, tampered terms, outsiders, wrong-key withdrawal; three-way verification | `cd web && pnpm e2e` |
 | Browser end-to-end | Two QoreX wallets ([`@qorechain/qorex-wallet-mock`](https://www.npmjs.com/package/@qorechain/qorex-wallet-mock), real hybrid signing) click through the real UI on testnet: create, refuse a wrong file, sign, verify, export and offline-verify evidence, My agreements; every page fits a 390 px phone | `cd web && pnpm dev` then `pnpm ui-e2e` |
 
+Both end-to-end suites also pass against the deployed production app:
+`E2E_RELAY_URL=https://pactum-eight.vercel.app pnpm e2e` and
+`UI_BASE=https://pactum-eight.vercel.app pnpm ui-e2e`.
+
 ## Run it
 
 Requirements: Node.js 20+, pnpm 12, and for the browser test Microsoft Edge.
@@ -150,8 +157,11 @@ pnpm admin register
 pnpm dev                  # http://localhost:5173, API included
 ```
 
-Deploying: `web/` is a Vercel project (`vercel.json`); set `RELAYER_MNEMONIC`
-as an encrypted environment variable.
+Deploying: `web/` is a Vercel project (`vercel.json`). Set `RELAYER_MNEMONIC`
+as a sensitive environment variable. At install time `scripts/build-api.mjs`
+bundles each API route with its dependencies into one ES module, because
+Vercel’s function loader cannot load CosmJS (CommonJS) next to ESM-only
+dependencies.
 
 ## Repository
 
@@ -162,7 +172,7 @@ as an encrypted environment variable.
 | `contracts/contracts/Pactum.sol` | The agreement contract |
 | `web/` | Vite + React app, scaffolded with `npx create-qorechain-dapp web --template fullstack-web` |
 | `web/src/lib/` | Chain logic shared by the browser, the relayer and the scripts |
-| `web/server/`, `web/api/` | The relayer and its HTTP endpoints |
+| `web/server/` | The relayer; `server/routes/` holds the HTTP endpoints (`/api/relay`, `/api/health`), which `api/*.js` serves on Vercel |
 | `docs/AUDIT.md`, `docs/audit/` | QCAI audit stages and the post-quantum design |
 
 ## Privacy
