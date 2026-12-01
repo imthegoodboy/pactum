@@ -18,13 +18,17 @@
     "@qorechain/pqc": "0.2.3",
     "@qorechain/qorex-types": "0.1.0",
     "@qorechain/sdk": "^0.14.0",
+    "@tanstack/react-query": "^5.108.4",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6",
     "viem": "^2.58.8"
   },
   "devDependencies": {
     "@scure/base": "^2.4.0",
     "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.0",
