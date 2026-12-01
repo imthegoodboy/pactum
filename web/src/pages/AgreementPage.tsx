@@ -5,6 +5,7 @@ import { getAddress, type Hex } from "viem";
 import { ActionProgress, useAction } from "../components/ActionRunner";
 import { Hash, Skeleton, StatusLabel } from "../components/Bits";
 import { FileDrop } from "../components/FileDrop";
+import { GuillocheFrame } from "../components/GuillocheFrame";
 import { preflight } from "../components/preflight";
 import { ShareLink, SignatureProof } from "../components/Proof";
 import { Seal } from "../components/Seal";
@@ -154,6 +155,7 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
 
       <div className="agreement-grid">
         <article className="certificate stack-lg" aria-labelledby="agreement-title">
+          <GuillocheFrame seed={a.id} />
           <header className="stack" style={{ gap: 10 }}>
             <StatusLabel status={a.status} />
             <h1 id="agreement-title" className="title" style={{ overflowWrap: "anywhere" }}>
@@ -209,19 +211,19 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
             <Seal seed={a.id} size="100%" />
           </div>
 
-          <div className="sheet stack no-print">
+          <div className="action-panel stack no-print">
             <h2 className="subheading">Your part</h2>
             <YourPart a={a} myIndex={myIndex} iAmCreator={iAmCreator} onDone={refetch} />
           </div>
 
           {a.status === Status.Open && a.parties.length > 1 && (
-            <div className="sheet stack no-print">
+            <div className="side-section stack no-print">
               <h2 className="subheading">Share</h2>
               <ShareLink url={url} />
             </div>
           )}
 
-          <div className="sheet stack no-print">
+          <div className="side-section stack no-print">
             <h2 className="subheading">Keep a record</h2>
             <p className="small muted">
               The evidence file holds the raw signed transactions and public keys, so anyone can re-check every signature

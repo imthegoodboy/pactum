@@ -381,10 +381,56 @@ main {
   background-color: var(--paper-raised);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='24' viewBox='0 0 120 24'%3E%3Cpath d='M0 12 C 15 2, 15 22, 30 12 S 45 2, 60 12 S 75 22, 90 12 S 105 2, 120 12' fill='none' stroke='%233E5C76' stroke-opacity='0.07' stroke-width='0.8'/%3E%3C/svg%3E");
   border: 1px solid var(--line-faint);
-  border-radius: 4px;
-  padding: clamp(22px, 4vw, 40px);
-  outline: 1px solid var(--line-hair);
-  outline-offset: -8px;
+  border-radius: 3px;
+  padding: clamp(40px, 5vw, 56px) clamp(36px, 5vw, 56px);
+}
+.certificate > :not(.guilloche-frame) {
+  position: relative;
+}
+
+/* The certificate's anti-forgery border (components/GuillocheFrame.tsx). */
+.guilloche-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.guilloche-frame path {
+  fill: none;
+  stroke-width: 0.6;
+}
+.guilloche-frame .line {
+  stroke: var(--line);
+  stroke-opacity: 0.55;
+}
+.guilloche-frame .accent {
+  stroke: var(--stamp);
+  stroke-opacity: 0.5;
+}
+.guilloche-frame .corner circle {
+  fill: var(--paper-raised);
+  stroke: var(--line);
+  stroke-width: 0.8;
+}
+.guilloche-frame .frame-rule {
+  fill: none;
+  stroke: var(--line-faint);
+  stroke-width: 1;
+}
+
+/* The one place a person acts on an agreement: tinted like a stamp pad. */
+.action-panel {
+  background: #ece7f3;
+  border-radius: var(--r-sheet);
+  padding: clamp(18px, 3vw, 26px);
+}
+.side-section {
+  border-top: 1px solid var(--line-faint);
+  padding-top: 20px;
+}
+.facts {
+  border-top: 2px solid var(--ink);
+  padding-top: 24px;
 }
 
 .notice {
@@ -1060,4 +1106,10 @@ code {
   font-size: var(--t-xs);
   font-weight: 500;
   margin-left: 2px;
+}
+
+/* No tint inside the tinted action panel. */
+.action-panel .notice.stamp {
+  background: transparent;
+  padding: 0;
 }

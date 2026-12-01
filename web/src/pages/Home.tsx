@@ -50,7 +50,7 @@ export function Home() {
             ML-DSA-87, through QoreChain, where every account carries one.
           </p>
         </div>
-        <div className="sheet" style={{ alignSelf: "start" }}>
+        <div style={{ alignSelf: "center" }}>
           <ByteScale />
         </div>
       </section>
@@ -111,7 +111,7 @@ export function Home() {
         </div>
       </section>
 
-      <section className="sheet split" style={{ alignItems: "center" }}>
+      <section className="facts split" style={{ alignItems: "start" }}>
         <div className="stack" style={{ gap: 8 }}>
           <h2 className="heading">Nothing to trust but the chain</h2>
           <p className="muted small prose">

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { getAddress } from "viem";
 import { ActionProgress, useAction } from "../components/ActionRunner";
 import { FileCard, FileDrop } from "../components/FileDrop";
+import { GuillocheFrame } from "../components/GuillocheFrame";
 import { preflight } from "../components/preflight";
 import { Seal } from "../components/Seal";
 import { ConnectPrompt, useWallet } from "../components/Wallet";
@@ -299,6 +300,7 @@ export function Create() {
 
       <aside className="create-preview" aria-label="Preview">
         <div className="certificate stack" style={{ gap: 18 }}>
+          {id && <GuillocheFrame seed={id} />}
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span className="small faint">Draft, not yet on chain</span>
           </div>
