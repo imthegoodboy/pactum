@@ -166,7 +166,7 @@ export function WalletButton() {
         <div style={{ position: "relative" }} ref={menu}>
           <button className="wallet-link on" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <span className="dot" />
-            <span className="hash" style={{ color: "var(--ink)", fontSize: "0.85rem" }}>
+            <span className="hash" style={{ color: "var(--text)", fontSize: "0.85rem" }}>
               {shortAddress(state.account.address, 7, 4)}
             </span>
           </button>

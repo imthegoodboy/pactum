@@ -44,7 +44,7 @@ function DocumentLookup({ initial }: { initial?: HashedDocument }) {
   });
 
   return (
-    <section className="form-section" aria-labelledby="v-doc">
+    <section className="card form-card" aria-labelledby="v-doc">
       <h2 id="v-doc" className="heading">
         Check a document
       </h2>
@@ -70,7 +70,7 @@ function DocumentLookup({ initial }: { initial?: HashedDocument }) {
           <p className="small muted" style={{ marginBottom: 6 }}>
             Signed in {q.data.length === 1 ? "one agreement" : `${q.data.length} agreements`}:
           </p>
-          <ul className="ruled">
+          <div className="card list-card"><ul className="ruled">
             {q.data.map((a) => (
               <li key={a.id}>
                 <Link to={`/a/${a.id}`} className="agreement-row">
@@ -86,7 +86,7 @@ function DocumentLookup({ initial }: { initial?: HashedDocument }) {
                 </Link>
               </li>
             ))}
-          </ul>
+          </ul></div>
         </Reveal>
       )}
     </section>
@@ -123,7 +123,7 @@ function EvidenceCheckSection() {
   const allOk = result.checks?.every((c) => c.ok);
 
   return (
-    <section className="form-section" aria-labelledby="v-ev">
+    <section className="card form-card" aria-labelledby="v-ev">
       <h2 id="v-ev" className="heading">
         Check an evidence file
       </h2>
@@ -148,10 +148,10 @@ function EvidenceCheckSection() {
               </button>
             </div>
           ) : (
-            <label className="intake compact">
+            <label className="dropzone compact">
               <input type="file" accept="application/json,.json" onChange={(e) => void loadEvidence(e.target.files?.[0])} />
-              <span className="intake-title">Choose the evidence file</span>
-              <span className="small faint">pactum-…-evidence.json</span>
+              <span className="dz-title">Choose the evidence file or <span>browse</span></span>
+              <span className="dz-hint">pactum-…-evidence.json, from an agreement page</span>
             </label>
           )}
         </div>

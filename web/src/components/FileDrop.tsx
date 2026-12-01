@@ -10,11 +10,11 @@ interface Props {
   compact?: boolean;
 }
 
-/** A single guilloché strand under the prompt; it flows while a file hovers. */
-function Strand() {
+function UploadIcon({ size = 22 }: { size?: number }) {
   return (
-    <svg className="strand" viewBox="0 0 600 18" preserveAspectRatio="none" aria-hidden>
-      <path d="M0 9 C 25 1, 25 17, 50 9 S 75 1, 100 9 S 125 17, 150 9 S 175 1, 200 9 S 225 17, 250 9 S 275 1, 300 9 S 325 17, 350 9 S 375 1, 400 9 S 425 17, 450 9 S 475 1, 500 9 S 525 17, 550 9 S 575 1, 600 9" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 16V4M7 9l5-5 5 5" />
+      <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
     </svg>
   );
 }
@@ -23,7 +23,7 @@ function Strand() {
  * Pick or drop a file and fingerprint it locally. The bytes never leave the
  * browser: only the SHA-256 result is passed on.
  */
-export function FileDrop({ onHashed, title = "Drop the document here, or choose it", hint, accept, compact }: Props) {
+export function FileDrop({ onHashed, title = "Drag & drop your document here", hint, accept, compact }: Props) {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -46,7 +46,7 @@ export function FileDrop({ onHashed, title = "Drop the document here, or choose 
   return (
     <div className="stack" style={{ gap: 10 }}>
       <label
-        className={`intake ${over ? "over" : ""} ${compact ? "compact" : ""}`}
+        className={`dropzone ${over ? "over" : ""} ${compact ? "compact" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -61,15 +61,15 @@ export function FileDrop({ onHashed, title = "Drop the document here, or choose 
         }}
       >
         <input ref={input} type="file" accept={accept} onChange={(e) => void take(e.target.files?.[0])} aria-label={title} />
+        <span className="dz-icon">{busy ? <span className="spinner" /> : <UploadIcon size={compact ? 20 : 22} />}</span>
         {busy ? (
-          <span className="intake-title row" style={{ gap: 12 }}>
-            <span className="spinner" aria-hidden /> Fingerprinting on this device…
-          </span>
+          <span className="dz-title">Fingerprinting on this device…</span>
         ) : (
-          <span className="intake-title">{title}</span>
+          <span className="dz-title">
+            {title} or <span>browse</span>
+          </span>
         )}
-        <span className="small faint">{hint ?? "It stays on this device. Only its SHA-256 fingerprint is used."}</span>
-        <Strand />
+        <span className="dz-hint">{hint ?? "Any file type, up to 200 MB. It never leaves your device; only its SHA-256 fingerprint is used."}</span>
       </label>
       {error && (
         <Note tone="bad" role="alert">
@@ -87,13 +87,13 @@ export function FileCard({ doc, onClear }: { doc: HashedDocument; onClear?(): vo
       <div className="file-glyph" aria-hidden>
         {ext}
       </div>
-      <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
+      <div style={{ minWidth: 0, display: "grid", gap: 2 }}>
         <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{doc.name}</div>
         <div className="xs faint">{formatBytes(doc.size)}, fingerprinted on this device</div>
-        <Hash value={doc.hash} label="SHA-256" />
+        <Hash value={doc.hash} label="SHA-256 fingerprint" />
       </div>
       {onClear && (
-        <button className="link-btn" onClick={onClear}>
+        <button className="btn secondary small" onClick={onClear}>
           Change
         </button>
       )}

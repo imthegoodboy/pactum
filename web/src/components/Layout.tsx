@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import { QOREX_DOWNLOAD_URLS } from "@qorechain/qorex-types";
 import { explorerAddress, NETWORK, PACTUM } from "../lib/config";
-import { GuillocheBand } from "./Seal";
 import { WalletButton } from "./Wallet";
 
 const REPO = "https://github.com/imthegoodboy/pactum";
@@ -14,7 +13,7 @@ function Mark() {
         <circle r="44" stroke="var(--line)" />
         <circle r="35" stroke="var(--line)" strokeOpacity=".35" />
         <path stroke="var(--stamp)" d="M0-26C14-26 26-14 26 0S14 26 0 26-26 14-26 0-14-26 0-26Z" strokeDasharray="5 3.2" />
-        <path stroke="var(--ink)" d="M-10-13h12c6.5 0 10 3.6 10 9s-3.5 9-10 9h-12M-10-13v28" />
+        <path stroke="var(--text)" d="M-10-13h12c6.5 0 10 3.6 10 9s-3.5 9-10 9h-12M-10-13v28" />
       </g>
     </svg>
   );
@@ -74,12 +73,15 @@ function NavBar() {
 function Footer() {
   return (
     <footer className="footer">
-      <GuillocheBand seed={PACTUM.address} className="footer-band" />
       <div className="wrap">
-        <p className="footer-mark" aria-hidden>
-          Pactum
-        </p>
-        <div className="footer-cols">
+        <div className="footer-top">
+          <div className="footer-brand">
+            <Link to="/" className="wordmark" aria-label="Pactum home">
+              <Mark />
+              Pactum
+            </Link>
+            <p>Post-quantum document signing on QoreChain. Every signature is ML-DSA-87, verified on chain.</p>
+          </div>
           <div>
             <h2>Use it</h2>
             <ul>
@@ -130,16 +132,9 @@ function Footer() {
               </li>
             </ul>
           </div>
-          <div>
-            <h2>Privacy</h2>
-            <ul>
-              <li>Your documents never leave your device.</li>
-              <li>No accounts, cookies or analytics.</li>
-            </ul>
-          </div>
         </div>
         <div className="footer-fine">
-          <span>Testnet only. Signatures are ML-DSA-87 (FIPS 204), verified on chain.</span>
+          <span>Testnet only. Your documents never leave your device. No accounts, cookies or analytics.</span>
           <span>Built for Build Before Q-Day, 2026.</span>
         </div>
       </div>

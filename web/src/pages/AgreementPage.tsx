@@ -225,27 +225,27 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
             {stampKey > 0 && <span key={`ring-${stampKey}`} className="stamp-ring" />}
           </div>
 
-          <section className="side-section no-print">
-            <h2>Your part</h2>
+          <section className="card stack no-print">
+            <h2 className="card-title">Your part</h2>
             <YourPart a={a} myIndex={myIndex} iAmCreator={iAmCreator} onDone={refetch} />
           </section>
 
           {a.status === Status.Open && a.parties.length > 1 && (
-            <section className="side-section no-print">
-              <h2>Share</h2>
+            <section className="card stack no-print">
+              <h2 className="card-title">Share with the other signers</h2>
               <ShareLink url={url} />
             </section>
           )}
 
-          <section className="side-section no-print">
-            <h2>Keep a record</h2>
+          <section className="card stack no-print">
+            <h2 className="card-title">Keep a record</h2>
             <p className="small muted">
               The evidence file holds the raw signed transactions and the exact keys that verified them, so anyone can re-check
               every signature later, even without QoreChain.
             </p>
             <div className="row">
               <EvidenceButton a={a} />
-              <button className="link-btn" onClick={() => window.print()}>
+              <button className="btn secondary" onClick={() => window.print()}>
                 Print the certificate
               </button>
             </div>
@@ -435,7 +435,7 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
               <Note tone="warn">
                 <span>Withdrawing closes the agreement for everyone. It cannot be reopened.</span>
                 <span className="row">
-                  <button className="btn" style={{ background: "var(--bad)" }} onClick={() => void go("cancel")}>
+                  <button className="btn danger" onClick={() => void go("cancel")}>
                     Withdraw for good
                   </button>
                   <button className="link-btn" onClick={() => setConfirm(undefined)}>
@@ -504,7 +504,7 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
               "Sign agreement"
             )}
           </button>
-          <button className="link-btn" disabled={check.busy} onClick={() => setConfirm("decline")}>
+          <button className="btn secondary large" disabled={check.busy} onClick={() => setConfirm("decline")}>
             Decline
           </button>
         </div>
@@ -513,7 +513,7 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
         <Note tone="warn">
           <span>Declining closes the agreement for everyone, and is recorded on chain with your signature.</span>
           <span className="row">
-            <button className="btn" style={{ background: "var(--bad)" }} onClick={() => void go("decline")}>
+            <button className="btn danger" onClick={() => void go("decline")}>
               Decline for good
             </button>
             <button className="link-btn" onClick={() => setConfirm(undefined)}>

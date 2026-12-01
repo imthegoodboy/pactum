@@ -104,7 +104,7 @@ async function main() {
     await a.getByText("fingerprinted on this device").waitFor();
     await a.fill("#label", title);
     await a.fill("#party", bob.native.address);
-    await a.getByRole("button", { name: "Add", exact: true }).click();
+    await a.getByRole("button", { name: "Add signer", exact: true }).click();
     await a.getByText("Has a registered ML-DSA-87 key").waitFor({ timeout: 20_000 });
     await a.getByText("7 days").click();
     await shot(a, "1-create-filled");

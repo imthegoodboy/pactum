@@ -121,16 +121,16 @@ export function Create() {
 
       <div className="create-grid">
         <div className="stack-lg">
-          <section className="form-section" aria-labelledby="s-doc">
+          <section className="card form-card" aria-labelledby="s-doc">
             <h2 id="s-doc">
               <span className="n">1</span> The document
             </h2>
             {doc ? <FileCard doc={doc} onClear={locked ? undefined : () => setDoc(undefined)} /> : <FileDrop onHashed={setDoc} />}
           </section>
 
-          <section className="form-section" aria-labelledby="s-parties">
+          <section className="card form-card" aria-labelledby="s-parties">
             <h2 id="s-parties">
-              <span className="n">2</span> Who signs
+              <span className="n">2</span> Signers
             </h2>
             {!account ? (
               <ConnectPrompt reason="Connect QoreX. As the creator you are the first party, and creating the agreement is your signature." />
@@ -170,8 +170,8 @@ export function Create() {
                 </ul>
                 {!locked && (
                   <div className="field">
-                    <label htmlFor="party">Add a party</label>
-                    <div className="row" style={{ flexWrap: "nowrap", gap: 16, alignItems: "flex-end" }}>
+                    <label htmlFor="party">Add a signer</label>
+                    <div className="input-row">
                       <input
                         id="party"
                         className="input mono"
@@ -188,8 +188,8 @@ export function Create() {
                           }
                         }}
                       />
-                      <button className="btn small" onClick={addParty} disabled={!partyInput.trim()}>
-                        Add
+                      <button className="btn secondary" onClick={addParty} disabled={!partyInput.trim()}>
+                        Add signer
                       </button>
                     </div>
                     {partyError ? (
@@ -209,9 +209,9 @@ export function Create() {
             )}
           </section>
 
-          <section className="form-section" aria-labelledby="s-terms">
+          <section className="card form-card" aria-labelledby="s-terms">
             <h2 id="s-terms">
-              <span className="n">3</span> Title and deadline
+              <span className="n">3</span> Details
             </h2>
             <div className="field">
               <label htmlFor="label">Title (optional)</label>
@@ -270,7 +270,7 @@ export function Create() {
             </fieldset>
           </section>
 
-          <section className="form-section" aria-label="Sign">
+          <section className="card form-card" aria-label="Sign">
             {check.error && (
               <Note tone="bad" role="alert">
                 {check.error}
@@ -309,7 +309,7 @@ export function Create() {
             <div style={{ width: "min(210px, 68%)", margin: "0 auto" }}>
               {id ? <Seal key={id} seed={id} size="100%" draw /> : <div className="seal-placeholder">The seal appears once the document and parties are set.</div>}
             </div>
-            <h2 className="display" style={{ fontSize: "var(--t-2xl)", textAlign: "center", overflowWrap: "anywhere" }}>
+            <h2 className="display" style={{ fontSize: "1.5rem", textAlign: "center", overflowWrap: "anywhere" }}>
               {label.trim() || "Untitled agreement"}
             </h2>
             <dl className="kv" style={{ gridTemplateColumns: "1fr" }}>

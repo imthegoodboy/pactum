@@ -88,10 +88,10 @@ export function Mine() {
 function Group({ title, items, me }: { title: string; items: Agreement[]; me: `0x${string}` }) {
   return (
     <Reveal as="section" className="stack" style={{ gap: 8 }}>
-      <h2 className="heading" style={{ fontSize: "var(--t-xl)" }}>
-        {title} <span className="faint" style={{ fontFamily: "var(--sans)", fontSize: "var(--t-md)" }}>{items.length}</span>
+      <h2 className="heading" style={{ fontSize: "1.25rem" }}>
+        {title} <span className="faint" style={{ fontWeight: 500, fontSize: "1rem" }}>{items.length}</span>
       </h2>
-      <ul className="ruled">
+      <div className="card list-card"><ul className="ruled">
         {items.map((a) => {
           const signed = a.seals.filter((s) => s.response === Response.Signed).length;
           const deadline = a.deadline > 0n && a.status === Status.Open ? `, closes ${formatRelative(fromUnix(a.deadline))}` : "";
@@ -111,7 +111,7 @@ function Group({ title, items, me }: { title: string; items: Agreement[]; me: `0
             </li>
           );
         })}
-      </ul>
+      </ul></div>
     </Reveal>
   );
 }
