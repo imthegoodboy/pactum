@@ -21,6 +21,5 @@ Thumbs.db
 # local test output
 web/ui-shots/
 
-# demo video build
-demo/.venv/
-demo/out/
+# demo video pipeline (kept local, not in the repo)
+demo/

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import { QOREX_DOWNLOAD_URLS } from "@qorechain/qorex-types";
-import { explorerAddress, NETWORK, PACTUM } from "../lib/config";
+import { DEMO_VIDEO, explorerAddress, NETWORK, PACTUM } from "../lib/config";
 import { WalletButton } from "./Wallet";
 
 const REPO = "https://github.com/imthegoodboy/pactum";
@@ -93,6 +93,11 @@ function Footer() {
               </li>
               <li>
                 <Link to="/me">My agreements</Link>
+              </li>
+              <li>
+                <a href={DEMO_VIDEO} target="_blank" rel="noreferrer">
+                  Watch the demo
+                </a>
               </li>
             </ul>
           </div>

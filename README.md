@@ -14,6 +14,9 @@ dApp** category.
 **Live app: <https://pactum-eight.vercel.app>** (QoreChain testnet; connect QoreX
 switched to Testnet)
 
+**Demo video (2 min): <https://youtu.be/xuBBu5oahBo>**: recorded from the live
+app; every signature in it is a real QoreChain testnet transaction.
+
 ![Pactum home page](docs/screenshots/home.png)
 
 ## Why

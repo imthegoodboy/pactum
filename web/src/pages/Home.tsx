@@ -6,7 +6,7 @@ import { Reveal, useInView } from "../components/Motion";
 import { Seal } from "../components/Seal";
 import { Response, type Agreement } from "../lib/agreement";
 import { getAgreement, pactumActivity } from "../lib/chain";
-import { explorerAddress, PACTUM } from "../lib/config";
+import { DEMO_VIDEO, explorerAddress, PACTUM } from "../lib/config";
 import { DocumentError, hashDocument } from "../lib/document";
 import { formatRelative, fromUnix, plural } from "../lib/format";
 
@@ -50,6 +50,7 @@ const I = {
   search: <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4" />,
   users: <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21a7 7 0 0 1 14 0 M17 11a3 3 0 1 0 0-6 M22 21a6 6 0 0 0-4-5.6" />,
   check: <path d="M5 12l4 4 10-10" />,
+  play: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M10 8.5v7l5.5-3.5z" />,
 };
 
 function Icon({ d, size = 22 }: { d: ReactNode; size?: number }) {
@@ -164,6 +165,10 @@ function Hero() {
             </li>
           ))}
         </ul>
+        <a className="row small" style={{ gap: 8 }} href={DEMO_VIDEO} target="_blank" rel="noreferrer">
+          <Icon d={I.play} size={18} />
+          Watch the 2-minute demo
+        </a>
         <p className="hero-drop">Tip: drop any document on this page to check whether it was signed.</p>
       </div>
       <figure className="hero-visual card">

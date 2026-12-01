@@ -32,5 +32,8 @@ export const LIMITS = {
   maxFileBytes: 200 * 1024 * 1024,
 } as const;
 
+/** The two-minute demo, recorded from this app on the testnet. */
+export const DEMO_VIDEO = "https://youtu.be/xuBBu5oahBo";
+
 export const explorerTx = (hash: string) => `${NETWORK.explorer}/tx/${hash}`;
 export const explorerAddress = (addr: string) => `${NETWORK.explorer}/address/${addr}`;
