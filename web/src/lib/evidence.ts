@@ -2,12 +2,14 @@
  * Evidence files: everything needed to re-check an agreement later without
  * trusting Pactum, and the cryptographic part without even reaching QoreChain.
  *
- * A file holds the terms (salt included, recovered from the creation call),
- * and for every response the raw native transaction and the party's ML-DSA-87
- * public key as registered on chain when the file was made.
+ * A file holds the terms (salt included, from the AgreementCreated event),
+ * and for every response the raw native transaction and the exact ML-DSA-87
+ * public key the contract verified it with (from its Signed/Declined/Cancelled
+ * event, matched against the key hash it stored), so the file stays valid
+ * after a party rotates keys.
  */
-import { decodeFunctionData, getAddress, hexToBytes, sha256, type Address, type Hex } from "viem";
-import { evmToQor, qorToEvm } from "./address";
+import { getAddress, hexToBytes, keccak256, sha256, type Address, type Hex } from "viem";
+import { evmToQor, qorToEvm } from "./address.js";
 import {
   buildMemo,
   computeAgreementId,
@@ -18,11 +20,11 @@ import {
   type Action,
   type Agreement,
   type Terms,
-} from "./agreement";
-import { fetchNativeTx, findSealingTx, nativeBlockTime, pqcKeyStatus, publicClient } from "./chain";
-import { NETWORK, PACTUM } from "./config";
-import { base64ToBytes, bytesToBase64, decodeHybridTx } from "./hybridTx";
-import { actionFor, loadPqc } from "./verify";
+} from "./agreement.js";
+import { fetchNativeTx, findCreationSalt, findSealEvent, nativeBlockTime } from "./chain.js";
+import { NETWORK, PACTUM } from "./config.js";
+import { base64ToBytes, bytesToBase64, decodeHybridTx } from "./hybridTx.js";
+import { actionFor, loadPqc } from "./verify.js";
 
 export const EVIDENCE_FORMAT = "pactum-evidence/1";
 
@@ -62,62 +64,54 @@ export interface Evidence {
   exportedAt: string;
 }
 
-/** The salt is not stored by the contract; read it back from the creation call. */
-async function recoverSalt(a: Agreement): Promise<Hex> {
-  const creatorSeal = a.seals[0];
-  const tx = await findSealingTx(a.id, a.creator, creatorSeal.sealedBlock);
-  if (!tx) throw new Error("Cannot find the transaction that created this agreement.");
-  const { input } = await publicClient.getTransaction({ hash: tx });
-  const call = decodeFunctionData({ abi: PACTUM.abi, data: input });
-  if (call.functionName !== "create") throw new Error("Unexpected creation call.");
-  return (call.args[0] as Terms).salt;
+async function response(
+  a: Agreement,
+  party: Address,
+  action: Action,
+  nativeTx: Hex,
+  block: bigint,
+  keyHash: Hex,
+  sealedAt: bigint,
+): Promise<EvidenceResponse> {
+  const hash = nativeTx.slice(2).toUpperCase();
+  const [native, event] = await Promise.all([
+    fetchNativeTx(hash),
+    findSealEvent(a.id, action === "cancel" ? "cancel" : party, block),
+  ]);
+  if (!native) throw new Error(`Transaction ${hash} is missing from QoreChain.`);
+  if (!event || keccak256(event.publicKey) !== keyHash.toLowerCase()) {
+    throw new Error(`The key the contract used for ${evmToQor(party)} could not be read from its event.`);
+  }
+  return {
+    party,
+    partyQor: evmToQor(party),
+    action,
+    nativeTx: hash,
+    nativeHeight: native.height,
+    nativeTime: (await nativeBlockTime(native.height)).toISOString(),
+    txRawBase64: bytesToBase64(native.txRaw),
+    pqcPublicKeyBase64: bytesToBase64(hexToBytes(event.publicKey)),
+    sealedAt: new Date(Number(sealedAt) * 1000).toISOString(),
+    sealedBlock: block.toString(),
+    evmTx: event.evmTx,
+  };
 }
 
 export async function buildEvidence(a: Agreement): Promise<Evidence> {
-  const salt = await recoverSalt(a);
+  const salt = await findCreationSalt(a.id, a.seals[0].sealedBlock);
+  if (!salt) throw new Error("Cannot find this agreement's creation event.");
   const responses: EvidenceResponse[] = [];
   for (let i = 0; i < a.parties.length; i++) {
     const seal = a.seals[i];
     if (seal.response === Response.Pending) continue;
     const party = a.parties[i];
-    const hash = seal.nativeTx.slice(2).toUpperCase();
-    const [native, key, evmTx] = await Promise.all([
-      fetchNativeTx(hash),
-      pqcKeyStatus(party),
-      findSealingTx(a.id, party, seal.sealedBlock),
-    ]);
-    if (!native) throw new Error(`Transaction ${hash} is missing from QoreChain.`);
-    responses.push({
-      party,
-      partyQor: evmToQor(party),
-      action: actionFor(a, party, seal.response),
-      nativeTx: hash,
-      nativeHeight: native.height,
-      nativeTime: (await nativeBlockTime(native.height)).toISOString(),
-      txRawBase64: bytesToBase64(native.txRaw),
-      pqcPublicKeyBase64: bytesToBase64(hexToBytes(key.publicKey)),
-      sealedAt: new Date(Number(seal.sealedAt) * 1000).toISOString(),
-      sealedBlock: seal.sealedBlock.toString(),
-      evmTx,
-    });
+    responses.push(
+      await response(a, party, actionFor(a, party, seal.response), seal.nativeTx, seal.sealedBlock, seal.keyHash, seal.sealedAt),
+    );
   }
   // A withdrawal is signed by the creator just like a signature.
   if (a.cancelTx !== ZERO_HASH) {
-    const hash = a.cancelTx.slice(2).toUpperCase();
-    const [native, key] = await Promise.all([fetchNativeTx(hash), pqcKeyStatus(a.creator)]);
-    if (!native) throw new Error(`Transaction ${hash} is missing from QoreChain.`);
-    responses.push({
-      party: a.creator,
-      partyQor: evmToQor(a.creator),
-      action: "cancel",
-      nativeTx: hash,
-      nativeHeight: native.height,
-      nativeTime: (await nativeBlockTime(native.height)).toISOString(),
-      txRawBase64: bytesToBase64(native.txRaw),
-      pqcPublicKeyBase64: bytesToBase64(hexToBytes(key.publicKey)),
-      sealedAt: new Date(Number(a.closedAt) * 1000).toISOString(),
-      sealedBlock: "0",
-    });
+    responses.push(await response(a, a.creator, "cancel", a.cancelTx, a.cancelBlock, a.cancelKeyHash, a.closedAt));
   }
   return {
     format: EVIDENCE_FORMAT,

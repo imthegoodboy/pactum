@@ -1,13 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { getAddress, type Hex } from "viem";
 import { ActionProgress, useAction } from "../components/ActionRunner";
-import { Hash, Skeleton, StatusLabel } from "../components/Bits";
+import { Hash, Note, Skeleton, StatusLabel } from "../components/Bits";
 import { FileDrop } from "../components/FileDrop";
 import { GuillocheFrame } from "../components/GuillocheFrame";
 import { preflight } from "../components/preflight";
-import { ShareLink, SignatureProof } from "../components/Proof";
+import { QrCode, ShareLink, SignatureProof } from "../components/Proof";
 import { Seal } from "../components/Seal";
 import { ConnectPrompt, useWallet } from "../components/Wallet";
 import { evmToQor, shortAddress } from "../lib/address";
@@ -34,19 +34,19 @@ export function AgreementPage() {
     refetchInterval: (query) => (query.state.data?.status === Status.Open ? 12_000 : false),
   });
 
-  if (!ID_RE.test(id)) {
-    return <Missing text="This link does not contain a valid agreement id." />;
-  }
+  if (!ID_RE.test(id)) return <Missing text="This link does not contain a valid agreement id." />;
   if (q.isLoading) return <Loading />;
   if (q.isError) {
     return (
-      <div className="wrap">
-        <div className="notice bad" role="alert">
-          Could not read the agreement from QoreChain: {(q.error as Error).message.split("\n")[0]}{" "}
-          <button className="btn quiet" onClick={() => void q.refetch()}>
-            Try again
-          </button>
-        </div>
+      <div className="wrap page">
+        <Note tone="bad" role="alert">
+          <span>Could not read the agreement from QoreChain: {(q.error as Error).message.split("\n")[0]}</span>
+          <span>
+            <button className="link-btn" onClick={() => void q.refetch()}>
+              Try again
+            </button>
+          </span>
+        </Note>
       </div>
     );
   }
@@ -56,24 +56,22 @@ export function AgreementPage() {
 
 function Loading() {
   return (
-    <div className="wrap agreement-grid" aria-busy>
+    <div className="wrap page agreement-grid" aria-busy>
       <div className="certificate stack">
-        <Skeleton width="60%" height={40} />
         <Skeleton width="30%" />
-        <Skeleton height={120} />
+        <Skeleton width="70%" height={44} />
+        <Skeleton height={140} />
       </div>
-      <div className="stack">
-        <Skeleton height={220} />
-      </div>
+      <Skeleton height={260} />
     </div>
   );
 }
 
 function Missing({ text }: { text: string }) {
   return (
-    <div className="wrap stack" style={{ maxWidth: 640 }}>
+    <div className="wrap page stack" style={{ maxWidth: 680 }}>
       <h1 className="title">Agreement not found</h1>
-      <p className="muted">{text}</p>
+      <p className="lede">{text}</p>
       <p>
         <Link to="/verify">Look it up from the document instead</Link>
       </p>
@@ -86,28 +84,24 @@ function NotOnChain({ id, onSealed }: { id: Hex; onSealed(): void }) {
   const { account } = useWallet();
   const pending = pendingFor(id).find((p) => p.action === "create");
   const action = useAction(() => onSealed());
-  if (!pending) {
-    return <Missing text="No agreement with this id exists on QoreChain testnet. Check that the link is complete." />;
-  }
+  if (!pending) return <Missing text="No agreement with this id exists on QoreChain testnet. Check that the link is complete." />;
   const terms = pendingTerms(pending);
+  const resume = () => void action.resume({ address: account?.address ?? "", action: "create", agreementId: id, terms }, pending.txHash);
   return (
-    <div className="wrap stack" style={{ maxWidth: 680 }}>
+    <div className="wrap page stack" style={{ maxWidth: 680 }}>
       <h1 className="title">Signed, not sealed yet</h1>
-      <p className="muted">
+      <p className="lede">
         This browser signed the creation of this agreement in QoreX (transaction {pending.txHash.slice(0, 12)}…), but the
         contract has not recorded it yet.
       </p>
       {action.state.phase === "idle" ? (
         <span>
-          <button
-            className="btn sign"
-            onClick={() => void action.resume({ address: account?.address ?? "", action: "create", agreementId: id, terms }, pending.txHash)}
-          >
+          <button className="btn sign" onClick={resume}>
             Finish sealing
           </button>
         </span>
       ) : (
-        <ActionProgress state={action.state} action="create" onRetrySeal={() => void action.resume({ address: account?.address ?? "", action: "create", agreementId: id, terms }, pending.txHash)} />
+        <ActionProgress state={action.state} action="create" onRetrySeal={resume} />
       )}
     </div>
   );
@@ -142,28 +136,34 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
   const myIndex = account ? a.parties.findIndex((p) => p === getAddress(account.evm)) : -1;
   const iAmCreator = account ? getAddress(account.evm) === a.creator : false;
 
+  // Press the seal in when a signature has just landed (or on creation).
+  const seen = useRef(a.signedCount);
+  const [stampKey, setStampKey] = useState(justCreated ? 1 : 0);
+  useEffect(() => {
+    if (a.signedCount > seen.current) setStampKey((k) => k + 1);
+    seen.current = a.signedCount;
+  }, [a.signedCount]);
+
   return (
-    <div className="wrap stack-lg">
+    <div className="wrap page stack-lg">
       {justCreated && (
-        <div className="notice ok no-print" role="status">
-          <div className="notice-body">
-            <strong>Agreement created. Your signature is verified and sealed on chain.</strong>
-            {a.parties.length > 1 && <span>Send the link below to the other {plural(a.parties.length - 1, "party", "parties")}.</span>}
-          </div>
-        </div>
+        <Note tone="ok" role="status">
+          <strong>Agreement created. Your signature is verified and sealed on chain.</strong>
+          {a.parties.length > 1 && <span>Send the link to the other {plural(a.parties.length - 1, "party", "parties")}.</span>}
+        </Note>
       )}
 
       <div className="agreement-grid">
         <article className="certificate stack-lg" aria-labelledby="agreement-title">
           <GuillocheFrame seed={a.id} />
-          <header className="stack" style={{ gap: 10 }}>
+          <header className="stack" style={{ gap: 12 }}>
             <StatusLabel status={a.status} />
             <h1 id="agreement-title" className="title" style={{ overflowWrap: "anywhere" }}>
               {a.label || "Untitled agreement"}
             </h1>
             <p className="muted small">
-              Created {formatDateTime(fromUnix(a.createdAt))} by{" "}
-              <span className="hash">{shortAddress(evmToQor(a.creator), 12, 6)}</span>. {signed} of {a.parties.length} signed.
+              Created {formatDateTime(fromUnix(a.createdAt))} by <span className="hash">{shortAddress(evmToQor(a.creator), 12, 6)}</span>.{" "}
+              {signed} of {a.parties.length} signed.
               {timelineText(a) && (
                 <>
                   <br />
@@ -173,7 +173,7 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
             </p>
           </header>
 
-          <section className="stack" style={{ gap: 12 }}>
+          <section className="stack" style={{ gap: 14 }}>
             <h2 className="subheading">Document</h2>
             <dl className="kv">
               <dt>SHA-256 fingerprint</dt>
@@ -188,7 +188,7 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
             <DocumentCheck docHash={a.docHash} />
           </section>
 
-          <section className="stack" style={{ gap: 4 }}>
+          <section className="stack" style={{ gap: 2 }}>
             <h2 className="subheading">Parties</h2>
             <ol className="parties">
               {a.parties.map((p, i) => (
@@ -200,42 +200,56 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
           {a.status === Status.Cancelled && a.cancelTx !== ZERO_HASH && (
             <section className="stack" style={{ gap: 8 }}>
               <h2 className="subheading">Withdrawn</h2>
-              <p className="small muted">The creator withdrew this agreement on {formatDateTime(fromUnix(a.closedAt))}.</p>
-              <SignatureProof agreement={a} party={a.creator} action="cancel" nativeTx={a.cancelTx} />
+              <p className="small muted">The creator withdrew this agreement on {formatDateTime(fromUnix(a.closedAt))}, with a signature.</p>
+              <SignatureProof agreement={a} party={a.creator} action="cancel" nativeTx={a.cancelTx} block={a.cancelBlock} keyHash={a.cancelKeyHash} />
             </section>
           )}
+
+          <section className="print-only">
+            <div className="row" style={{ alignItems: "center", gap: 18 }}>
+              <QrCode url={url} size={96} label="Scan to verify" />
+              <div className="xs">
+                Scan to verify this agreement on QoreChain:
+                <br />
+                <span className="hash">{url}</span>
+                <br />
+                Contract {PACTUM.address}, QoreChain testnet.
+              </div>
+            </div>
+          </section>
         </article>
 
-        <aside className="stack-lg no-print-aside">
-          <div style={{ width: "min(260px, 80%)", margin: "0 auto" }}>
-            <Seal seed={a.id} size="100%" />
+        <aside className="stack-lg">
+          <div className="seal-stage">
+            <Seal key={stampKey} seed={a.id} size="100%" stamp={stampKey > 0} />
+            {stampKey > 0 && <span key={`ring-${stampKey}`} className="stamp-ring" />}
           </div>
 
-          <div className="action-panel stack no-print">
-            <h2 className="subheading">Your part</h2>
+          <section className="side-section no-print">
+            <h2>Your part</h2>
             <YourPart a={a} myIndex={myIndex} iAmCreator={iAmCreator} onDone={refetch} />
-          </div>
+          </section>
 
           {a.status === Status.Open && a.parties.length > 1 && (
-            <div className="side-section stack no-print">
-              <h2 className="subheading">Share</h2>
+            <section className="side-section no-print">
+              <h2>Share</h2>
               <ShareLink url={url} />
-            </div>
+            </section>
           )}
 
-          <div className="side-section stack no-print">
-            <h2 className="subheading">Keep a record</h2>
+          <section className="side-section no-print">
+            <h2>Keep a record</h2>
             <p className="small muted">
-              The evidence file holds the raw signed transactions and public keys, so anyone can re-check every signature
-              later, even without QoreChain.
+              The evidence file holds the raw signed transactions and the exact keys that verified them, so anyone can re-check
+              every signature later, even without QoreChain.
             </p>
             <div className="row">
               <EvidenceButton a={a} />
-              <button className="btn secondary" onClick={() => window.print()}>
-                Print certificate
+              <button className="link-btn" onClick={() => window.print()}>
+                Print the certificate
               </button>
             </div>
-          </div>
+          </section>
         </aside>
       </div>
     </div>
@@ -244,7 +258,6 @@ function AgreementView({ a, justCreated }: { a: Agreement; justCreated: boolean 
 
 function PartyRow({ a, party, index, isMe }: { a: Agreement; party: `0x${string}`; index: number; isMe: boolean }) {
   const seal = a.seals[index];
-  const qor = evmToQor(party);
   const role = [index === 0 ? "Creator" : undefined, isMe ? "You" : undefined].filter(Boolean).join(", ");
   const state =
     seal.response === Response.Signed
@@ -258,22 +271,21 @@ function PartyRow({ a, party, index, isMe }: { a: Agreement; party: `0x${string}
   return (
     <li className="party">
       <div style={{ minWidth: 0 }}>
-        <div className="who">{qor}</div>
+        <div className="who">{evmToQor(party)}</div>
         {role && <div className="role">{role}</div>}
       </div>
       <div className={`state ${state.cls}`}>{state.text}</div>
       {seal.response !== Response.Pending && (
         <div className="meta">
           <span>Sealed {formatDateTime(fromUnix(seal.sealedAt))}</span>
-          <div style={{ width: "100%" }}>
-            <SignatureProof
-              agreement={a}
-              party={party}
-              action={actionFor(a, party, seal.response)}
-              nativeTx={seal.nativeTx}
-              sealedBlock={seal.sealedBlock}
-            />
-          </div>
+          <SignatureProof
+            agreement={a}
+            party={party}
+            action={actionFor(a, party, seal.response)}
+            nativeTx={seal.nativeTx}
+            block={seal.sealedBlock}
+            keyHash={seal.keyHash}
+          />
         </div>
       )}
     </li>
@@ -282,37 +294,36 @@ function PartyRow({ a, party, index, isMe }: { a: Agreement; party: `0x${string}
 
 function DocumentCheck({ docHash }: { docHash: Hex }) {
   const [result, setResult] = useState<{ name: string; match: boolean }>();
+  if (result) {
+    return (
+      <div className="no-print">
+        <Note tone={result.match ? "ok" : "bad"} role="status">
+          {result.match ? (
+            <span>
+              <strong>{result.name} matches.</strong> It is byte-for-byte the document in this agreement.
+            </span>
+          ) : (
+            <span>
+              <strong>{result.name} does not match.</strong> It is not the document in this agreement, not even an edited
+              version of it: any change gives a different fingerprint.
+            </span>
+          )}
+          <span>
+            <button className="link-btn" onClick={() => setResult(undefined)}>
+              Check another file
+            </button>
+          </span>
+        </Note>
+      </div>
+    );
+  }
   return (
-    <div className="stack no-print" style={{ gap: 8 }}>
-      {result ? (
-        <div className={`notice ${result.match ? "ok" : "bad"}`} role="status">
-          <div className="notice-body">
-            <span>
-              {result.match ? (
-                <>
-                  <strong>{result.name} matches.</strong> It is byte-for-byte the document in this agreement.
-                </>
-              ) : (
-                <>
-                  <strong>{result.name} does not match.</strong> It is not the document in this agreement, not even an
-                  edited version of it: any change gives a different fingerprint.
-                </>
-              )}
-            </span>
-            <span>
-              <button className="btn quiet" onClick={() => setResult(undefined)}>
-                Check another file
-              </button>
-            </span>
-          </div>
-        </div>
-      ) : (
-        <FileDrop
-          compact
-          title="Check a file against this agreement"
-          onHashed={(d) => setResult({ name: d.name, match: d.hash.toLowerCase() === docHash.toLowerCase() })}
-        />
-      )}
+    <div className="no-print">
+      <FileDrop
+        compact
+        title="Check a file against this agreement"
+        onHashed={(d) => setResult({ name: d.name, match: d.hash.toLowerCase() === docHash.toLowerCase() })}
+      />
     </div>
   );
 }
@@ -377,41 +388,37 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
     ) : null;
 
   const resumeBlock = resumable.length > 0 && action.state.phase === "idle" && (
-    <div className="notice warn">
-      <div className="notice-body">
-        <span>
-          <strong>A response you signed in this browser is on QoreChain but not sealed yet.</strong>
-        </span>
-        <span>
-          <button
-            className="btn"
-            onClick={() => {
-              const p = resumable[0];
-              setCurrent(p.action);
-              void action.resume({ address: account.address, action: p.action, agreementId: a.id }, p.txHash);
-            }}
-          >
-            Finish sealing
-          </button>
-        </span>
-      </div>
-    </div>
+    <Note tone="warn">
+      <strong>A response you signed in this browser is on QoreChain but not sealed yet.</strong>
+      <span>
+        <button
+          className="btn"
+          onClick={() => {
+            const p = resumable[0];
+            setCurrent(p.action);
+            void action.resume({ address: account.address, action: p.action, agreementId: a.id }, p.txHash);
+          }}
+        >
+          Finish sealing
+        </button>
+      </span>
+    </Note>
   );
 
   if (myIndex < 0) {
     return (
       <p className="small muted">
-        Your connected account <span className="hash">{shortAddress(account.address)}</span> is not a party to this
-        agreement. Anyone can still verify it.
+        Your connected account <span className="hash">{shortAddress(account.address)}</span> is not a party to this agreement.
+        Anyone can still verify it.
       </p>
     );
   }
 
   const seal = a.seals[myIndex];
   const errorBlock = check.error && (
-    <div className="notice bad" role="alert">
-      <div className="notice-body">{check.error}</div>
-    </div>
+    <Note tone="bad" role="alert">
+      {check.error}
+    </Note>
   );
 
   if (seal.response !== Response.Pending) {
@@ -422,30 +429,26 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
             ? `You signed on ${formatDateTime(fromUnix(seal.sealedAt))}. Your signature is sealed on chain.`
             : `You declined on ${formatDateTime(fromUnix(seal.sealedAt))}.`}
         </p>
-        {iAmCreator && a.status === Status.Open && (
+        {iAmCreator && a.status === Status.Open && action.state.phase === "idle" && (
           <>
             {confirm === "cancel" ? (
-              <div className="notice warn">
-                <div className="notice-body">
-                  <span>Withdrawing closes the agreement for everyone. It cannot be reopened.</span>
-                  <span className="row">
-                    <button className="btn danger" onClick={() => void go("cancel")}>
-                      Withdraw for good
-                    </button>
-                    <button className="btn quiet" onClick={() => setConfirm(undefined)}>
-                      Keep it open
-                    </button>
-                  </span>
-                </div>
-              </div>
-            ) : (
-              action.state.phase === "idle" && (
-                <span>
-                  <button className="btn danger" disabled={check.busy} onClick={() => setConfirm("cancel")}>
-                    Withdraw agreement
+              <Note tone="warn">
+                <span>Withdrawing closes the agreement for everyone. It cannot be reopened.</span>
+                <span className="row">
+                  <button className="btn" style={{ background: "var(--bad)" }} onClick={() => void go("cancel")}>
+                    Withdraw for good
+                  </button>
+                  <button className="link-btn" onClick={() => setConfirm(undefined)}>
+                    Keep it open
                   </button>
                 </span>
-              )
+              </Note>
+            ) : (
+              <span>
+                <button className="link-btn danger" disabled={check.busy} onClick={() => setConfirm("cancel")}>
+                  Withdraw this agreement
+                </button>
+              </span>
             )}
           </>
         )}
@@ -465,8 +468,8 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
       {!docOk ? (
         <>
           <p className="small">
-            You are asked to sign. First add your copy of the document: Pactum checks it is exactly the one in this
-            agreement, on this device.
+            You are asked to sign. First add your copy of the document: Pactum checks, on this device, that it is exactly the one
+            in this agreement.
           </p>
           <FileDrop
             compact
@@ -481,13 +484,13 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
             }}
           />
           {docError && (
-            <div className="notice bad" role="alert">
+            <Note tone="bad" role="alert">
               {docError}
-            </div>
+            </Note>
           )}
         </>
       ) : (
-        <div className="notice ok">Your copy matches the agreement’s fingerprint.</div>
+        <Note tone="ok">Your copy matches the agreement’s fingerprint.</Note>
       )}
 
       {docOk && action.state.phase === "idle" && confirm !== "decline" && (
@@ -495,31 +498,29 @@ function YourPart({ a, myIndex, iAmCreator, onDone }: { a: Agreement; myIndex: n
           <button className="btn sign large" disabled={check.busy} onClick={() => void go("sign")}>
             {check.busy ? (
               <>
-                <span className="spinner" aria-hidden /> Checking
+                <span className="spinner" aria-hidden style={{ borderTopColor: "#fff" }} /> Checking
               </>
             ) : (
               "Sign agreement"
             )}
           </button>
-          <button className="btn quiet" disabled={check.busy} onClick={() => setConfirm("decline")}>
+          <button className="link-btn" disabled={check.busy} onClick={() => setConfirm("decline")}>
             Decline
           </button>
         </div>
       )}
       {confirm === "decline" && action.state.phase === "idle" && (
-        <div className="notice warn">
-          <div className="notice-body">
-            <span>Declining closes the agreement for everyone, and is recorded on chain with your signature.</span>
-            <span className="row">
-              <button className="btn danger" onClick={() => void go("decline")}>
-                Decline for good
-              </button>
-              <button className="btn quiet" onClick={() => setConfirm(undefined)}>
-                Go back
-              </button>
-            </span>
-          </div>
-        </div>
+        <Note tone="warn">
+          <span>Declining closes the agreement for everyone, and is recorded on chain with your signature.</span>
+          <span className="row">
+            <button className="btn" style={{ background: "var(--bad)" }} onClick={() => void go("decline")}>
+              Decline for good
+            </button>
+            <button className="link-btn" onClick={() => setConfirm(undefined)}>
+              Go back
+            </button>
+          </span>
+        </Note>
       )}
       {errorBlock}
       {resumeBlock}
@@ -548,19 +549,19 @@ function EvidenceButton({ a }: { a: Agreement }) {
   }
   return (
     <>
-      <button className="btn secondary" disabled={state.busy} onClick={() => void download()}>
+      <button className="btn" disabled={state.busy} onClick={() => void download()}>
         {state.busy ? (
           <>
-            <span className="spinner" aria-hidden /> Collecting proofs
+            <span className="spinner" aria-hidden style={{ borderTopColor: "#fff" }} /> Collecting proofs
           </>
         ) : (
           "Download evidence file"
         )}
       </button>
       {state.error && (
-        <div className="notice bad small" role="alert" style={{ width: "100%" }}>
+        <Note tone="bad" role="alert">
           {state.error}
-        </div>
+        </Note>
       )}
     </>
   );

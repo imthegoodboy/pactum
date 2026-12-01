@@ -1,34 +1,38 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { Hex } from "viem";
-import { StatusLabel } from "../components/Bits";
+import { Note, StatusLabel } from "../components/Bits";
 import { FileCard, FileDrop } from "../components/FileDrop";
+import { Reveal } from "../components/Motion";
 import { Seal } from "../components/Seal";
 import { evmToQor, shortAddress } from "../lib/address";
+import { Response } from "../lib/agreement";
 import { agreementIdsForDocument, getAgreement } from "../lib/chain";
 import type { HashedDocument } from "../lib/document";
 import { verifyEvidence, type Evidence, type EvidenceCheck } from "../lib/evidence";
 import { formatDate, fromUnix } from "../lib/format";
 
 export function Verify() {
+  const location = useLocation();
+  const dropped = (location.state as { doc?: HashedDocument } | null)?.doc;
   return (
-    <div className="wrap stack-lg" style={{ gap: 64 }}>
-      <header className="stack" style={{ gap: 10 }}>
+    <div className="wrap page stack-lg" style={{ gap: "clamp(56px, 8vw, 96px)" }}>
+      <header className="page-head" style={{ marginBottom: 0 }}>
         <h1 className="title">Verify</h1>
-        <p className="muted prose">
-          Check whether a document was signed through Pactum, by whom and when. The file is fingerprinted on this device;
-          only its fingerprint is looked up on QoreChain.
+        <p className="lede">
+          Check whether a document was signed through Pactum, by whom and when. The file is fingerprinted on this device; only
+          its fingerprint is looked up on QoreChain.
         </p>
       </header>
-      <DocumentLookup />
+      <DocumentLookup initial={dropped} />
       <EvidenceCheckSection />
     </div>
   );
 }
 
-function DocumentLookup() {
-  const [doc, setDoc] = useState<HashedDocument>();
+function DocumentLookup({ initial }: { initial?: HashedDocument }) {
+  const [doc, setDoc] = useState<HashedDocument | undefined>(initial);
   const q = useQuery({
     queryKey: ["byDocument", doc?.hash],
     enabled: !!doc,
@@ -40,45 +44,50 @@ function DocumentLookup() {
   });
 
   return (
-    <section className="stack" aria-labelledby="v-doc">
+    <section className="form-section" aria-labelledby="v-doc">
       <h2 id="v-doc" className="heading">
         Check a document
       </h2>
       {doc ? <FileCard doc={doc} onClear={() => setDoc(undefined)} /> : <FileDrop onHashed={setDoc} />}
       {doc && q.isLoading && (
-        <div className="row small muted">
+        <div className="row small muted" style={{ gap: 10 }}>
           <span className="spinner" aria-hidden /> Looking up this fingerprint on QoreChain…
         </div>
       )}
       {q.isError && (
-        <div className="notice bad" role="alert">
+        <Note tone="bad" role="alert">
           Could not reach QoreChain: {(q.error as Error).message.split("\n")[0]}
-        </div>
+        </Note>
       )}
       {q.data && q.data.length === 0 && (
-        <div className="notice">
-          No Pactum agreement on QoreChain testnet uses this exact file. A file that was edited in any way, even
-          re-saved, has a different fingerprint.
-        </div>
+        <Note>
+          <strong>No Pactum agreement uses this exact file.</strong>
+          <span>A file that was edited in any way, even re-saved, has a different fingerprint.</span>
+        </Note>
       )}
       {q.data && q.data.length > 0 && (
-        <ul className="agreement-list">
-          {q.data.map((a) => (
-            <li key={a.id}>
-              <Link to={`/a/${a.id}`} className="agreement-row">
-                <Seal seed={a.id} detail="compact" microprint={false} size={52} />
-                <div style={{ minWidth: 0 }}>
-                  <div className="row-title">{a.label || "Untitled agreement"}</div>
-                  <div className="xs faint">
-                    Created {formatDate(fromUnix(a.createdAt))} by {shortAddress(evmToQor(a.creator))}.{" "}
-                    {a.seals.filter((s) => s.response === 1).length} of {a.parties.length} signed.
+        <Reveal>
+          <p className="small muted" style={{ marginBottom: 6 }}>
+            Signed in {q.data.length === 1 ? "one agreement" : `${q.data.length} agreements`}:
+          </p>
+          <ul className="ruled">
+            {q.data.map((a) => (
+              <li key={a.id}>
+                <Link to={`/a/${a.id}`} className="agreement-row">
+                  <Seal seed={a.id} detail="compact" microprint={false} size={50} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row-title">{a.label || "Untitled agreement"}</div>
+                    <div className="xs faint">
+                      Created {formatDate(fromUnix(a.createdAt))} by {shortAddress(evmToQor(a.creator))}.{" "}
+                      {a.seals.filter((s) => s.response === Response.Signed).length} of {a.parties.length} signed.
+                    </div>
                   </div>
-                </div>
-                <StatusLabel status={a.status} />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <StatusLabel status={a.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Reveal>
       )}
     </section>
   );
@@ -114,21 +123,19 @@ function EvidenceCheckSection() {
   const allOk = result.checks?.every((c) => c.ok);
 
   return (
-    <section className="stack" aria-labelledby="v-ev">
+    <section className="form-section" aria-labelledby="v-ev">
       <h2 id="v-ev" className="heading">
         Check an evidence file
       </h2>
-      <p className="muted prose small">
+      <p className="muted prose">
         Evidence files are downloaded from an agreement’s page. Checking one uses no network at all: every signature is
-        verified with ML-DSA-87 right here, from the raw transactions inside the file.
+        verified with ML-DSA-87 right here, from the raw transactions and keys inside the file.
       </p>
-      <div className="split" style={{ gap: 20 }}>
-        <div className="stack" style={{ gap: 8 }}>
-          <span className="small" style={{ fontWeight: 600 }}>
-            Evidence file
-          </span>
+      <div className="split" style={{ gap: 28 }}>
+        <div className="stack" style={{ gap: 4 }}>
+          <span className="subheading">The evidence file</span>
           {evidence ? (
-            <div className="file-card" style={{ gridTemplateColumns: "1fr auto" }}>
+            <div className="file-line" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}>
               <div>
                 <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{evidence.name}</div>
                 <div className="xs faint">
@@ -136,34 +143,28 @@ function EvidenceCheckSection() {
                   {evidence.e.responses.length === 1 ? "" : "s"}
                 </div>
               </div>
-              <button className="btn quiet" onClick={() => setEvidence(undefined)}>
+              <button className="link-btn" onClick={() => setEvidence(undefined)}>
                 Change
               </button>
             </div>
           ) : (
-            <label className="drop" style={{ minHeight: 120 }}>
+            <label className="intake compact">
               <input type="file" accept="application/json,.json" onChange={(e) => void loadEvidence(e.target.files?.[0])} />
-              <span className="drop-title">Choose the evidence file</span>
+              <span className="intake-title">Choose the evidence file</span>
               <span className="small faint">pactum-…-evidence.json</span>
             </label>
           )}
         </div>
-        <div className="stack" style={{ gap: 8 }}>
-          <span className="small" style={{ fontWeight: 600 }}>
-            The document (optional)
-          </span>
-          {doc ? (
-            <FileCard doc={doc} onClear={() => setDoc(undefined)} />
-          ) : (
-            <FileDrop compact onHashed={setDoc} title="Add it to check it matches" />
-          )}
+        <div className="stack" style={{ gap: 4 }}>
+          <span className="subheading">The document, if you have it</span>
+          {doc ? <FileCard doc={doc} onClear={() => setDoc(undefined)} /> : <FileDrop compact onHashed={setDoc} title="Add it to check it matches" />}
         </div>
       </div>
       <span>
         <button className="btn" disabled={!evidence || result.busy} onClick={() => void run()}>
           {result.busy ? (
             <>
-              <span className="spinner" aria-hidden /> Verifying
+              <span className="spinner" aria-hidden style={{ borderTopColor: "#fff" }} /> Verifying
             </>
           ) : (
             "Verify evidence"
@@ -171,20 +172,22 @@ function EvidenceCheckSection() {
         </button>
       </span>
       {result.error && (
-        <div className="notice bad" role="alert">
+        <Note tone="bad" role="alert">
           {result.error}
-        </div>
+        </Note>
       )}
       {result.checks && (
-        <div className="sheet stack">
-          <div className={`notice ${allOk ? "ok" : "bad"}`}>
-            {allOk
-              ? "Every check passed. These signatures were made by the listed parties' ML-DSA-87 keys over exactly these terms."
-              : "At least one check failed. Do not rely on this evidence file."}
-          </div>
+        <div className="stack" style={{ gap: 18 }}>
+          <Note tone={allOk ? "ok" : "bad"}>
+            <strong>
+              {allOk
+                ? "Every check passed. These signatures were made by the listed parties’ ML-DSA-87 keys over exactly these terms."
+                : "At least one check failed. Do not rely on this evidence file."}
+            </strong>
+          </Note>
           <ul className="checks">
             {result.checks.map((c, i) => (
-              <li key={i} className={`check ${c.ok ? "pass" : "fail"}`}>
+              <li key={i} className={`check ${c.ok ? "pass" : "fail"}`} style={{ animationDelay: `${i * 90}ms` }}>
                 <span className="tick" aria-hidden>
                   {c.ok ? "✓" : "✕"}
                 </span>
@@ -196,8 +199,8 @@ function EvidenceCheckSection() {
             ))}
           </ul>
           <p className="xs faint">
-            The public keys come from the file. To confirm they are the parties' registered keys, open the agreement on
-            Pactum and verify a signature there, which reads the keys from QoreChain.
+            The keys come from the file, as the contract recorded them. To tie them to the parties on QoreChain, open the
+            agreement here and verify a signature: that reads them from the contract’s own records.
           </p>
         </div>
       )}

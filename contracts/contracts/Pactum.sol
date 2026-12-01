@@ -85,6 +85,10 @@ contract Pactum {
         uint64 sealedBlock;
         /// Hash of the native transaction that carried the hybrid signature.
         bytes32 nativeTx;
+        /// keccak256 of the ML-DSA-87 public key that verified it. The key
+        /// itself is in the Signed/Declined event of `sealedBlock`, so the
+        /// signature stays verifiable after the party rotates or migrates keys.
+        bytes32 keyHash;
     }
 
     struct Agreement {
@@ -96,6 +100,9 @@ contract Pactum {
         Status status;
         uint16 signedCount;
         bytes32 cancelTx;
+        /// Block and key of the withdrawal, when there is one.
+        uint64 cancelBlock;
+        bytes32 cancelKeyHash;
         string label;
         address[] parties;
     }
@@ -110,6 +117,8 @@ contract Pactum {
         Status status;
         uint16 signedCount;
         bytes32 cancelTx;
+        uint64 cancelBlock;
+        bytes32 cancelKeyHash;
         string label;
         address[] parties;
         Seal[] seals;
@@ -141,6 +150,10 @@ contract Pactum {
     /// Each native transaction can authorise exactly one action.
     mapping(bytes32 => bool) public nativeTxUsed;
 
+    /// Every agreement in creation order, and running totals.
+    bytes32[] private _all;
+    uint256 public signatureCount;
+
     // ──────────────────────────── Events ─────────────────────────────
 
     event AgreementCreated(
@@ -149,12 +162,15 @@ contract Pactum {
         bytes32 indexed docHash,
         address[] parties,
         uint64 deadline,
+        bytes32 salt,
         string label
     );
-    event Signed(bytes32 indexed id, address indexed party, bytes32 nativeTx);
-    event Declined(bytes32 indexed id, address indexed party, bytes32 nativeTx);
+    /// `pqcPublicKey` is the ML-DSA-87 key that verified the signature, kept
+    /// in the log so anyone can re-verify it after the party changes keys.
+    event Signed(bytes32 indexed id, address indexed party, bytes32 nativeTx, bytes pqcPublicKey);
+    event Declined(bytes32 indexed id, address indexed party, bytes32 nativeTx, bytes pqcPublicKey);
     event Executed(bytes32 indexed id);
-    event Cancelled(bytes32 indexed id, bytes32 nativeTx);
+    event Cancelled(bytes32 indexed id, bytes32 nativeTx, bytes pqcPublicKey);
 
     // ──────────────────────────── Errors ─────────────────────────────
 
@@ -192,8 +208,8 @@ contract Pactum {
         Agreement storage a = _agreements[id];
         if (a.status != Status.None) revert AgreementExists(id);
 
-        address creator = terms.parties[0];
-        bytes32 nativeTx = _authenticate(creator, "create", id, proof);
+        address creator = terms.parties[0]; // parties.length >= 1 checked in _checkTerms
+        (bytes32 nativeTx, bytes memory pubkey) = _authenticate(creator, "create", id, proof);
 
         a.docHash = terms.docHash;
         a.creator = creator;
@@ -207,17 +223,18 @@ contract Pactum {
             _byParty[terms.parties[i]].push(id);
         }
         _byDocument[terms.docHash].push(id);
+        _all.push(id);
 
-        emit AgreementCreated(id, creator, terms.docHash, terms.parties, terms.deadline, terms.label);
-        _recordSignature(id, a, creator, nativeTx);
+        emit AgreementCreated(id, creator, terms.docHash, terms.parties, terms.deadline, terms.salt, terms.label);
+        _recordSignature(id, a, creator, nativeTx, pubkey);
     }
 
     /// Record a party's signature (memo `pactum:v1:sign:<id>`).
     function sign(bytes32 id, address party, HybridProof calldata proof) external {
         Agreement storage a = _requireOpen(id);
         _requirePending(id, a, party);
-        bytes32 nativeTx = _authenticate(party, "sign", id, proof);
-        _recordSignature(id, a, party, nativeTx);
+        (bytes32 nativeTx, bytes memory pubkey) = _authenticate(party, "sign", id, proof);
+        _recordSignature(id, a, party, nativeTx, pubkey);
     }
 
     /// Record that a party declined (memo `pactum:v1:decline:<id>`). This
@@ -225,17 +242,18 @@ contract Pactum {
     function decline(bytes32 id, address party, HybridProof calldata proof) external {
         Agreement storage a = _requireOpen(id);
         _requirePending(id, a, party);
-        bytes32 nativeTx = _authenticate(party, "decline", id, proof);
+        (bytes32 nativeTx, bytes memory pubkey) = _authenticate(party, "decline", id, proof);
 
         Seal storage s = _seals[id][party];
         s.response = Response.Declined;
         s.sealedAt = uint64(block.timestamp);
         s.sealedBlock = uint64(block.number);
         s.nativeTx = nativeTx;
+        s.keyHash = keccak256(pubkey);
 
         a.status = Status.Declined;
         a.closedAt = uint64(block.timestamp);
-        emit Declined(id, party, nativeTx);
+        emit Declined(id, party, nativeTx, pubkey);
     }
 
     /// Withdraw an agreement that is still open (memo `pactum:v1:cancel:<id>`).
@@ -245,11 +263,13 @@ contract Pactum {
     /// this exact memo. Who submits the transaction does not matter.
     function cancel(bytes32 id, HybridProof calldata proof) external {
         Agreement storage a = _requireOpen(id);
-        bytes32 nativeTx = _authenticate(a.creator, "cancel", id, proof);
+        (bytes32 nativeTx, bytes memory pubkey) = _authenticate(a.creator, "cancel", id, proof);
         a.status = Status.Cancelled;
         a.closedAt = uint64(block.timestamp);
         a.cancelTx = nativeTx;
-        emit Cancelled(id, nativeTx);
+        a.cancelBlock = uint64(block.number);
+        a.cancelKeyHash = keccak256(pubkey);
+        emit Cancelled(id, nativeTx, pubkey);
     }
 
     // ──────────────────────────── Views ──────────────────────────────
@@ -295,12 +315,25 @@ contract Pactum {
         v.status = statusOf(id);
         v.signedCount = a.signedCount;
         v.cancelTx = a.cancelTx;
+        v.cancelBlock = a.cancelBlock;
+        v.cancelKeyHash = a.cancelKeyHash;
         v.label = a.label;
         v.parties = a.parties;
         v.seals = new Seal[](a.parties.length);
         for (uint256 i; i < a.parties.length; ++i) {
             v.seals[i] = _seals[id][a.parties[i]];
         }
+    }
+
+    function agreementCount() external view returns (uint256) {
+        return _all.length;
+    }
+
+    /// The most recent agreements, newest first, at most `limit` of them.
+    function recentAgreements(uint256 limit) external view returns (bytes32[] memory ids) {
+        uint256 n = limit < _all.length ? limit : _all.length;
+        ids = new bytes32[](n);
+        for (uint256 i; i < n; ++i) ids[i] = _all[_all.length - 1 - i];
     }
 
     function agreementCountOf(address party) external view returns (uint256) {
@@ -382,14 +415,18 @@ contract Pactum {
         if (_seals[id][party].response != Response.Pending) revert AlreadyResponded(id, party);
     }
 
-    function _recordSignature(bytes32 id, Agreement storage a, address party, bytes32 nativeTx) private {
+    function _recordSignature(bytes32 id, Agreement storage a, address party, bytes32 nativeTx, bytes memory pubkey)
+        private
+    {
         Seal storage s = _seals[id][party];
         s.response = Response.Signed;
         s.sealedAt = uint64(block.timestamp);
         s.sealedBlock = uint64(block.number);
         s.nativeTx = nativeTx;
+        s.keyHash = keccak256(pubkey);
         a.signedCount += 1;
-        emit Signed(id, party, nativeTx);
+        signatureCount += 1;
+        emit Signed(id, party, nativeTx, pubkey);
 
         if (a.signedCount == a.parties.length) {
             a.status = Status.Executed;
@@ -400,10 +437,11 @@ contract Pactum {
 
     /// Verify that `account` signed `proof` with its registered ML-DSA-87 key
     /// and that the memo authorises exactly `action` on `id`. Burns the native
-    /// transaction so it cannot authorise anything else.
+    /// transaction so it cannot authorise anything else. Returns the native
+    /// transaction hash and the key that verified it.
     function _authenticate(address account, string memory action, bytes32 id, HybridProof calldata proof)
         private
-        returns (bytes32 nativeTx)
+        returns (bytes32 nativeTx, bytes memory pubkey)
     {
         HybridTx.Parsed memory p =
             HybridTx.parse(proof.body, proof.authInfo, proof.classicalSig, bytes(nativeChainId));
@@ -418,7 +456,9 @@ contract Pactum {
         nativeTx = p.txHash;
         if (nativeTxUsed[nativeTx]) revert NativeTxAlreadyUsed(nativeTx);
 
-        (bool registered, uint8 algorithmId, bytes memory pubkey) = _keyStatus(account);
+        bool registered;
+        uint8 algorithmId;
+        (registered, algorithmId, pubkey) = _keyStatus(account);
         if (!registered) revert PqcKeyNotRegistered(account);
         if (algorithmId != ALG_ML_DSA_87) revert UnsupportedKeyAlgorithm(account, algorithmId);
         if (pubkey.length != ML_DSA_87_PUBLIC_KEY_BYTES) revert UnexpectedPqcKey(account, pubkey.length);

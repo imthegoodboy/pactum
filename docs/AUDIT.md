@@ -11,7 +11,7 @@ setting for both stages. The audited source is the single file
 | Stage | Date | Source audited | Result | Report |
 | --- | --- | --- | --- | --- |
 | 1 | 1 Dec 2026, 18:04 (as printed on the report) | first deployment, `0x20ddbB1b…2A1C` | 72/100, medium; 5 findings | [stage-1.pdf](audit/stage-1.pdf) |
-| 2 | _to run_ | after the fixes below, `0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B` | | `stage-2.pdf` |
+| 2 | 1 Dec 2026, 18:26 (as printed on the report) | after the Stage 1 fixes, `0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B` | 78/100, medium; same 5 categories, memo item now “acceptable, follows best practices” | [stage-2.pdf](audit/stage-2.pdf) |
 
 The readiness rating is produced only by the CosmWasm setting today, so the EVM
 setting shows "Not scored for this setting"; that is expected.
@@ -29,6 +29,41 @@ test in `contracts/test/Pactum.ts`, under “QCAI audit stage 1 regressions”.
 | 3 | Medium | Unchecked precompile return values | **Fixed (hardened).** Return data was already length-checked and ABI-decoded (which rejects non-boolean words). Now: the registered key must be exactly 2,592 bytes (ML-DSA-87, FIPS 204) or the action reverts with `UnexpectedPqcKey`; the signature must be exactly 4,627 bytes or `UnexpectedPqcSignatureLength`; and `pqcVerify` must answer with exactly one 32-byte word or the call fails closed with `PqcPrecompileUnavailable`. | `#3 rejects a registered key that is not an ML-DSA-87 key (2,592 bytes)`, `#3 rejects a signature that is not an ML-DSA-87 signature (4,627 bytes)`, `#3 a precompile answering with anything but one 32-byte bool fails closed` |
 | 4 | Low | Unbounded loop in party validation; suggests a mapping | **False positive, documented.** Every party loop is bounded by `MAX_PARTIES = 16`; the duplicate check is at most 120 comparisons in memory. A mapping would add storage writes, costing more gas, for no gain at this size. The bound is now documented on the constant. | `#2 and #4 the largest agreement (16 parties) is created; every party loop is bounded` (asserts it stays under 3,000,000 gas) |
 | 5 | Info | Explain why the memo is compared by hash | **Fixed.** Comment added: Solidity has no `==` for dynamic bytes; comparing keccak256 digests is the standard exact comparison and costs the same for any memo length. | Covered by the memo tests: `rejects a proof whose memo names another agreement` / `… another action` |
+
+### Stage 2 and what remains
+
+Stage 2 rose from 72 to 78. The memo item is now rated “acceptable and follows
+best practices”. The other four entries repeat Stage 1’s categories against the
+updated lines:
+
+- **Access control (High):** it still recommends requiring
+  `msg.sender == party`. We keep the decision explained under finding 1:
+  QoreX users cannot send EVM transactions at all, and a sender check would
+  authorise by the classical key that Q-Day breaks. Every state change already
+  requires the acting party’s ML-DSA-87 signature, enforced by `_authenticate`
+  and covered by test #1.
+- **Array indexing (Medium):** every index is bounds-checked by Solidity 0.8,
+  `parties[0]` is read only after `_checkTerms` enforces at least one party,
+  and the pagination overflow is fixed (test #2). No unchecked indexing remains.
+- **Precompile return values (Medium):** responses are now checked for exact
+  length and exact ML-DSA-87 key and signature sizes, and fail closed (tests #3).
+- **Loop (Low):** bounded by `MAX_PARTIES = 16` (test #4).
+
+## Our own review after Stage 2 (v3)
+
+We reviewed the contract ourselves for problems a generic auditor would not
+know to look for, and redeployed as v3 at
+`0x5B5cFbf73c3a81CC23b0009849Ae9EFB922f647e`:
+
+| Problem found | Why it matters | Change | Test |
+| --- | --- | --- | --- |
+| The contract did not record which key verified a signature | QoreChain supports ML-DSA key migration. After a party migrates, verifiers would check old signatures against the new key and see a false failure, so a valid agreement would look forged | Each seal stores `keyHash = keccak256(pubkey)`; `Signed`/`Declined`/`Cancelled` events carry the full key; the app and evidence files verify against the recorded key and say plainly when a party has changed keys since | `records the verifying key's hash and logs the key, so a signature survives key rotation` |
+| The salt was only in the creation call’s calldata | Evidence export broke if anyone relayed through another contract (calldata would not decode as `create`) | `AgreementCreated` emits the salt | `logs the salt at creation, so the terms can be re-derived from the chain alone` |
+| A withdrawal’s block and key were not stored | Its proof could not be located or verified later | `cancelBlock` and `cancelKeyHash` on the agreement | `records the withdrawal's block and key` |
+| No global index | Nobody could see activity without scanning logs | `agreementCount`, `signatureCount`, `recentAgreements(limit)` | `counts agreements and signatures and lists the newest first` |
+
+The flattened v3 source for a further QCAI run is
+[`docs/audit/Pactum.flat.sol`](audit/Pactum.flat.sol).
 
 ## Where the post-quantum checks are, and what they protect
 

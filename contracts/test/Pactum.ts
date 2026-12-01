@@ -94,6 +94,7 @@ describe("Pactum", async () => {
         id,
         getAddress(alice.evm),
         `0x${s.txHash.toLowerCase()}`,
+        bytesToHex(alice.pqc.publicKey),
       ]);
 
       const a = await pactum.read.getAgreement([id]);
@@ -160,6 +161,7 @@ describe("Pactum", async () => {
         id,
         getAddress(bob.evm),
         `0x${b.txHash.toLowerCase()}`,
+        bytesToHex(bob.pqc.publicKey),
       ]);
       assert.equal(await pactum.read.statusOf([id]), Status.Declined);
 
@@ -367,6 +369,81 @@ describe("Pactum", async () => {
       assert.equal(memoOut, "0x"); // a plain transfer has no memo
       assert.equal(nativeTx, `0x${fixture.txHash.toLowerCase()}`);
       assert.equal(valid, true);
+    });
+  });
+
+  describe("durable proof (v3)", () => {
+    it("records the verifying key's hash and logs the key, so a signature survives key rotation", async () => {
+      const pactum = await deploy();
+      const { id } = await created(pactum, [alice, bob]);
+      const b = await signed(bob, memo("sign", id));
+      const hash = await pactum.write.sign([id, getAddress(bob.evm), b.proof]);
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+
+      const before = await pactum.read.getAgreement([id]);
+      assert.equal(before.seals[1].keyHash, keccak256(bob.pqc.publicKey));
+
+      // Bob migrates to a new ML-DSA-87 key after signing.
+      const other = await newAccount();
+      await pqc.keys.write.setKey([getAddress(bob.evm), bytesToHex(other.pqc.publicKey)]);
+      try {
+        const after = await pactum.read.getAgreement([id]);
+        assert.equal(after.seals[1].keyHash, keccak256(bob.pqc.publicKey), "the recorded key must not change");
+        // The original key is still available from the log of the sealing block.
+        const logs = await publicClient.getContractEvents({
+          address: pactum.address,
+          abi: pactum.abi,
+          eventName: "Signed",
+          fromBlock: receipt.blockNumber,
+          toBlock: receipt.blockNumber,
+        });
+        const ev = logs.find((l) => l.args.party === getAddress(bob.evm));
+        assert.ok(ev);
+        assert.equal(keccak256(ev.args.pqcPublicKey!), after.seals[1].keyHash);
+        assert.equal(ev.args.pqcPublicKey, bytesToHex(bob.pqc.publicKey));
+      } finally {
+        await register(bob);
+      }
+    });
+
+    it("logs the salt at creation, so the terms can be re-derived from the chain alone", async () => {
+      const pactum = await deploy();
+      const t = terms([alice, bob]);
+      const id = await pactum.read.agreementId([t]);
+      const s = await signed(alice, memo("create", id));
+      await viem.assertions.emitWithArgs(pactum.write.create([t, s.proof]), pactum, "AgreementCreated", [
+        id,
+        getAddress(alice.evm),
+        t.docHash,
+        t.parties,
+        t.deadline,
+        t.salt,
+        t.label,
+      ]);
+    });
+
+    it("records the withdrawal's block and key", async () => {
+      const pactum = await deploy();
+      const { id } = await created(pactum, [alice, bob]);
+      const x = await signed(alice, memo("cancel", id));
+      const hash = await pactum.write.cancel([id, x.proof]);
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      const a = await pactum.read.getAgreement([id]);
+      assert.equal(a.cancelBlock, receipt.blockNumber);
+      assert.equal(a.cancelKeyHash, keccak256(alice.pqc.publicKey));
+    });
+
+    it("counts agreements and signatures and lists the newest first", async () => {
+      const pactum = await deploy();
+      const one = await created(pactum, [alice, bob]);
+      const two = await created(pactum, [alice]);
+      const b = await signed(bob, memo("sign", one.id));
+      await pactum.write.sign([one.id, getAddress(bob.evm), b.proof]);
+      assert.equal(await pactum.read.agreementCount(), 2n);
+      assert.equal(await pactum.read.signatureCount(), 3n);
+      assert.deepEqual(await pactum.read.recentAgreements([10n]), [two.id, one.id]);
+      assert.deepEqual(await pactum.read.recentAgreements([1n]), [two.id]);
+      assert.deepEqual(await pactum.read.recentAgreements([0n]), []);
     });
   });
 

@@ -21,6 +21,8 @@ interface WalletApi {
 
 const WalletContext = createContext<WalletApi | null>(null);
 const REMEMBER = "pactum.wallet.connected";
+/** QoreX emits no account-change events: re-read on focus, at most this often. */
+const FOCUS_REFRESH_MS = 60_000;
 
 const remembered = () => {
   try {
@@ -40,6 +42,7 @@ const remember = (on: boolean) => {
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<WalletState>({ status: "detecting" });
+  const lastRefresh = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -50,6 +53,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (!remembered()) return setState({ status: "disconnected" });
       try {
         const account = await currentAccount();
+        lastRefresh.current = Date.now();
         if (live) setState({ status: "connected", account });
       } catch {
         if (live) setState({ status: "disconnected" });
@@ -63,19 +67,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const account = await currentAccount();
-      setState((s) =>
-        s.status === "connected" && s.account.address === account.address ? s : { status: "connected", account },
-      );
+      lastRefresh.current = Date.now();
+      setState((s) => (s.status === "connected" && s.account.address === account.address ? s : { status: "connected", account }));
       return account;
     } catch {
       return undefined;
     }
   }, []);
 
-  // QoreX does not announce account switches; check when the tab regains focus.
   useEffect(() => {
     if (state.status !== "connected") return;
-    const onFocus = () => void refresh();
+    const onFocus = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastRefresh.current > FOCUS_REFRESH_MS) void refresh();
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [state.status, refresh]);
@@ -85,6 +89,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     try {
       const account = await connectQorex();
       remember(true);
+      lastRefresh.current = Date.now();
       setState({ status: "connected", account });
     } catch (err) {
       const e = err instanceof WalletError ? err : undefined;
@@ -114,6 +119,7 @@ export function useWallet(): WalletApi {
 export function WalletButton() {
   const { state, connect, disconnect } = useWallet();
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -132,51 +138,56 @@ export function WalletButton() {
 
   switch (state.status) {
     case "detecting":
-      return <span className="faint small">Looking for QoreX…</span>;
+      return (
+        <span className="wallet-link" aria-live="polite">
+          <span className="dot" /> <span className="faint">QoreX</span>
+        </span>
+      );
     case "absent":
       return (
-        <a className="btn secondary" href={QOREX_DOWNLOAD_URLS.chrome} target="_blank" rel="noreferrer">
-          Install QoreX
+        <a className="wallet-link off" href={QOREX_DOWNLOAD_URLS.chrome} target="_blank" rel="noreferrer">
+          <span className="dot" /> Get QoreX
         </a>
       );
     case "connecting":
       return (
-        <button className="btn secondary" disabled>
-          <span className="spinner" aria-hidden /> Connecting
-        </button>
+        <span className="wallet-link" aria-live="polite">
+          <span className="spinner" style={{ width: 12, height: 12 }} /> Connecting
+        </span>
       );
     case "disconnected":
       return (
-        <button className="btn" onClick={() => void connect()} title={state.error}>
-          Connect QoreX
+        <button className="wallet-link off" onClick={() => void connect()} title={state.error}>
+          <span className="dot" /> Connect QoreX
         </button>
       );
     case "connected":
       return (
         <div style={{ position: "relative" }} ref={menu}>
-          <button className="btn secondary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            <span className="status executed" aria-hidden>
-              <span className="glyph" style={{ width: 8, height: 8 }} />
-            </span>
-            <span className="hash" style={{ color: "var(--ink)" }}>
-              {shortAddress(state.account.address, 8, 5)}
+          <button className="wallet-link on" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <span className="dot" />
+            <span className="hash" style={{ color: "var(--ink)", fontSize: "0.85rem" }}>
+              {shortAddress(state.account.address, 7, 4)}
             </span>
           </button>
           {open && (
-            <div
-              className="sheet"
-              role="dialog"
-              aria-label="Wallet"
-              style={{ position: "absolute", right: 0, top: "calc(100% + 8px)", width: 300, zIndex: 20, display: "grid", gap: 12 }}
-            >
-              <div className="small muted">Connected with QoreX on QoreChain testnet</div>
-              <div className="hash">{state.account.address}</div>
-              <div className="row">
-                <button className="btn secondary" onClick={() => void navigator.clipboard?.writeText(state.account.address)}>
-                  Copy address
+            <div className="wallet-menu" role="dialog" aria-label="Wallet">
+              <span className="small muted">Connected with QoreX on QoreChain testnet</span>
+              <span className="hash">{state.account.address}</span>
+              <span className="row">
+                <button
+                  className="link-btn"
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(state.account.address).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1400);
+                    })
+                  }
+                >
+                  {copied ? "Copied" : "Copy address"}
                 </button>
                 <button
-                  className="btn quiet"
+                  className="link-btn"
                   onClick={() => {
                     setOpen(false);
                     disconnect();
@@ -184,7 +195,7 @@ export function WalletButton() {
                 >
                   Disconnect
                 </button>
-              </div>
+              </span>
             </div>
           )}
         </div>
@@ -197,11 +208,10 @@ export function ConnectPrompt({ reason }: { reason: string }) {
   const { state, connect } = useWallet();
   if (state.status === "absent") {
     return (
-      <div className="notice warn">
-        <div className="notice-body">
-          <span>
-            <strong>QoreX is not installed in this browser.</strong> {reason}
-          </span>
+      <div className="note warn">
+        <div className="note-body">
+          <strong>QoreX is not installed in this browser.</strong>
+          <span>{reason}</span>
           <span className="row">
             <a href={QOREX_DOWNLOAD_URLS.chrome} target="_blank" rel="noreferrer">
               Chrome, Brave or Edge
@@ -209,23 +219,25 @@ export function ConnectPrompt({ reason }: { reason: string }) {
             <a href={QOREX_DOWNLOAD_URLS.firefox} target="_blank" rel="noreferrer">
               Firefox
             </a>
-            <span className="faint">On a phone, open this page in the QoreX app's browser.</span>
           </span>
+          <span className="xs">On a phone, open this page inside the QoreX app’s browser.</span>
         </div>
       </div>
     );
   }
   return (
-    <div className="notice stamp">
-      <div className="notice-body">
-        <span>{reason}</span>
-        <span>
-          <button className="btn" onClick={() => void connect()} disabled={state.status === "connecting" || state.status === "detecting"}>
-            Connect QoreX
-          </button>
-        </span>
-        {state.status === "disconnected" && state.error && <span className="small">{state.error}</span>}
-      </div>
+    <div className="stack" style={{ gap: 12 }}>
+      <p className="muted">{reason}</p>
+      <span>
+        <button className="btn" onClick={() => void connect()} disabled={state.status === "connecting" || state.status === "detecting"}>
+          {state.status === "connecting" ? "Connecting…" : "Connect QoreX"}
+        </button>
+      </span>
+      {state.status === "disconnected" && state.error && (
+        <div className="note bad" role="alert">
+          <div className="note-body">{state.error}</div>
+        </div>
+      )}
     </div>
   );
 }

@@ -98,7 +98,7 @@ async function main() {
     step("Alice creates an agreement in the browser");
     const a = await (await wallet(alice.mnemonic)).newPage();
     await a.goto(`${BASE}/new`);
-    await a.getByRole("button", { name: "Connect QoreX" }).first().click();
+    await a.getByRole("button", { name: "Connect QoreX" }).last().click();
     await a.getByText("You, the creator").waitFor();
     await a.locator('input[type="file"]').first().setInputFiles(docFile);
     await a.getByText("fingerprinted on this device").waitFor();
@@ -119,7 +119,7 @@ async function main() {
     step("Bob opens the link, adds his copy and signs");
     const b = await (await wallet(bob.mnemonic)).newPage();
     await b.goto(agreementUrl);
-    await b.getByRole("button", { name: "Connect QoreX" }).click();
+    await b.getByRole("button", { name: "Connect QoreX" }).last().click();
     await b.getByText("You are asked to sign").waitFor();
     await b.getByLabel("Add your copy of the document").setInputFiles({ ...docFile, buffer: Buffer.from("not the same file") });
     await b.getByText("is not the document in this agreement").waitFor();

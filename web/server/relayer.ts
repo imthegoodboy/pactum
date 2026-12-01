@@ -136,6 +136,14 @@ function explainRevert(err: unknown): RelayError {
           return new RelayError(409, name, "This transaction has already been used.");
         case "DeadlineInPast":
           return new RelayError(422, name, "The deadline has already passed.");
+        case "UnexpectedPqcKey":
+          return new RelayError(403, name, "The signing wallet's registered key is not an ML-DSA-87 key.");
+        case "MissingPqcSignature":
+        case "UnexpectedPqcSignatureLength":
+        case "UnsupportedPqcAlgorithm":
+          return new RelayError(422, name, "This transaction does not carry a valid ML-DSA-87 signature.");
+        case "MalformedTx":
+          return new RelayError(422, name, "The transaction could not be read.");
         case "PqcPrecompileUnavailable":
           return new RelayError(503, name, "QoreChain's PQC precompiles are not answering. Try again shortly.");
         default:
@@ -185,7 +193,7 @@ export function createRelayer(mnemonic: string): Relayer {
       client: createWalletClient({
         account: privateKeyToAccount(acc.privateKey as Hex),
         chain: qorechainDiana,
-        transport: http(NETWORK.evmRpc, { retryCount: 2, timeout: 30_000 }),
+        transport: http(NETWORK.evmRpc, { retryCount: 2, timeout: 15_000 }),
       }),
     };
   }
@@ -220,7 +228,7 @@ export function createRelayer(mnemonic: string): Relayer {
     if (res.code !== 0) throw new RelayError(503, "WINDOW_OPEN_FAILED", `Could not open the relayer's EVM window: ${res.rawLog ?? res.code}`);
 
     // Wait until the chain reports the new window live.
-    const until = Date.now() + 30_000;
+    const until = Date.now() + 15_000;
     for (;;) {
       const now = await evmWindowStatus({ rest: NETWORK.rest, address: acc.cosmos });
       if (now.live && now.openedHeight !== w.openedHeight) return;
@@ -236,7 +244,8 @@ export function createRelayer(mnemonic: string): Relayer {
     // 1. The transaction, straight from the chain (never from the client).
     let native;
     try {
-      native = await waitForNativeTx(hash, 30_000);
+      // The browser waits for inclusion before calling; keep this short (Vercel: 60 s per call).
+      native = await waitForNativeTx(hash, 12_000);
     } catch {
       throw new RelayError(404, "NATIVE_TX_NOT_FOUND", "QoreChain has not indexed this transaction yet. Try again in a few seconds.");
     }
@@ -331,7 +340,8 @@ export function createRelayer(mnemonic: string): Relayer {
             maxFeePerGas: fees.maxFeePerGas,
             maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
           });
-          const receipt = await publicClient.waitForTransactionReceipt({ hash: evmTx, timeout: 90_000 });
+          // If this times out the client retries, and the retry finds the action already sealed.
+          const receipt = await publicClient.waitForTransactionReceipt({ hash: evmTx, timeout: 25_000 });
           if (receipt.status !== "success") {
             throw new RelayError(502, "SEAL_REVERTED", `The sealing transaction reverted (${evmTx}).`);
           }

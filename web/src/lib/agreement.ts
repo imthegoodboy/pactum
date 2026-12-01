@@ -31,6 +31,8 @@ export interface Seal {
   sealedAt: bigint;
   sealedBlock: bigint;
   nativeTx: Hex;
+  /** keccak256 of the ML-DSA-87 key that verified it (the key is in the event log). */
+  keyHash: Hex;
 }
 
 export interface Agreement {
@@ -43,6 +45,8 @@ export interface Agreement {
   status: Status;
   signedCount: number;
   cancelTx: Hex;
+  cancelBlock: bigint;
+  cancelKeyHash: Hex;
   label: string;
   parties: readonly Address[];
   seals: readonly Seal[];

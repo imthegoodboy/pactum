@@ -82,9 +82,18 @@ Details, including where each check happens and which test covers it:
   contract, grouped by what needs doing.
 - **Recovery**: if sealing is interrupted after QoreX signed, the browser keeps
   the transaction hash and offers to finish sealing.
+- **Durable after key changes**: the contract stores the hash of the exact
+  ML-DSA-87 key that verified each signature and logs the key itself, so every
+  signature stays verifiable after a party rotates or migrates keys (QoreChain
+  supports key migration).
+- **Check a document from anywhere**: drop a file on the home page to see
+  whether, and by whom, it was signed.
+- **Live from the contract**: the home page shows the contract’s own counts and
+  newest agreements (titles hidden).
 - **Guilloché seals and certificate borders** generated from each agreement
   id, as on banknotes and cheques: a visual fingerprint of the agreement.
-- Printable certificate, share link with QR code for the QoreX mobile app.
+- Printable certificate with a QR code back to on-chain verification, share
+  link with QR code for the QoreX mobile app, time zones on every timestamp.
 
 ![An executed agreement with one signature verified](docs/screenshots/agreement-verified.png)
 
@@ -92,40 +101,41 @@ Details, including where each check happens and which test covers it:
 
 | | |
 | --- | --- |
-| Pactum contract | [`0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B`](https://explore.qore.network/address/0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B) |
-| Deployment | [`0xb18b2571…`](https://explore.qore.network/tx/0xb18b2571cc365033c1d5f11eedc748e0cb24a0af7541b759d682a843dc4f8ed7), block 11,087,702, after the QCAI Stage 1 fixes |
-| First deployment | [`0x20ddbB1b…2A1C`](https://explore.qore.network/address/0x20ddbB1bb8D79bFd87821F4250eE8966DF242A1C), the version audited in Stage 1 |
+| Pactum contract (v3) | [`0x5B5cFbf73c3a81CC23b0009849Ae9EFB922f647e`](https://explore.qore.network/address/0x5B5cFbf73c3a81CC23b0009849Ae9EFB922f647e) |
+| Deployment | [`0x1d7fead9…`](https://explore.qore.network/tx/0x1d7fead9799ede5ba920704287b63b91e6044c7d863d3cdc1ec66ce268f5f9f6), block 11,088,945 |
+| Earlier versions | [`0x20ddbB1b…2A1C`](https://explore.qore.network/address/0x20ddbB1bb8D79bFd87821F4250eE8966DF242A1C) (audited in QCAI Stage 1), [`0x6595e598…8F8B`](https://explore.qore.network/address/0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B) (Stage 1 fixes, audited in Stage 2) |
 | Deployer | `qor1p5xf5n9eyuzlff0u06a0ss8v9hmunlhj6qqmee` |
 | Relayer | `qor1acm4wg5kjz45mz7jj8wlndcy4hquuqarhyerc4` (EVM window scoped to Pactum) |
 | Creator’s wallet (QoreX) | `qor1z9v4dxqyz8fmm8cdyemtt4fnvdnvg3ska9kank` |
 
 An agreement created and signed **through the web UI** by two QoreX-derived
-wallets (`0x7fd2b1d5…fe68`, executed):
+wallets on v3 (`0xcf3aa7bd…5990`, executed):
 
 | Party | Hybrid-signed native tx | Sealed by the contract |
 | --- | --- | --- |
-| `qor1mz0ad7…ccheq` (creator) | [`2707F2F2…0A28`](https://explore.qore.network/tx/2707F2F27D20F82BA2A3829C4DC69699EE1E6FE5DAA0741E5D4E7B55997D0A28) | [`0x9ec49e29…cb0c`](https://explore.qore.network/tx/0x9ec49e290fd7d73c89f01dd6916ae608bd234db14d87f6fe7a06e8fa9e4dcb0c) |
-| `qor14w8k4e…lnnq9h` | [`484853C6…2528`](https://explore.qore.network/tx/484853C6B9910EDCCB20C15567D1409DF1D3AAFBCB1B34457EAC59962AC12528) | [`0x92591181…63a4`](https://explore.qore.network/tx/0x9259118157001ddd70266b9608b7049f4bf5fae75b16322a477206fa70f763a4) |
+| `qor1ajy46d…v8d6e` (creator) | [`F07A0A04…2885`](https://explore.qore.network/tx/F07A0A0432B5130264982B81A40B18F3F47841409B40BBC7A22DF739542E2885) | [`0x3a8591c3…4020`](https://explore.qore.network/tx/0x3a8591c395a4c6380ca5696f2646153afe56c4740e1e5f37c2b43c3609124020) |
+| `qor1932n7e…pkhph` | [`1D98B75E…CF21`](https://explore.qore.network/tx/1D98B75EFA30CDB1D9041FFD07107C61B02FEFCEC2C2CE948B1106BED285CF21) | [`0xf053179f…4eee`](https://explore.qore.network/tx/0xf053179f72f0b477e415acf142a7120b5715c83ba8ca6e2c97fccf2571cb4eee) |
 
 Check any of it yourself:
 
 ```sh
-cd contracts && pnpm check-proof 2707F2F27D20F82BA2A3829C4DC69699EE1E6FE5DAA0741E5D4E7B55997D0A28
+cd contracts && pnpm check-proof F07A0A0432B5130264982B81A40B18F3F47841409B40BBC7A22DF739542E2885
 #   ML-DSA-87    VALID, verified on chain by Pactum via pqcVerify
-cd web && pnpm run agreement 0x7fd2b1d5b8d13f7d894103b0822b3223a8cdd6eb9506fa33eb65e48b43ccfe68
+cd web && pnpm run agreement 0xcf3aa7bdcd31420737a1f5f938c74793334e851e2606218495129e93827e5990
 ```
 
 ## Security audit
 
-QCAI audit (EVM/Solidity setting): Stage 1 report, every finding with its fix or
-reason and regression test, and Stage 2 are in [docs/AUDIT.md](docs/AUDIT.md)
-and [docs/audit/](docs/audit/).
+QCAI audit (EVM/Solidity setting): Stage 1 scored 72/100, Stage 2 78/100. Every
+finding with its fix or reason and regression test, plus our own review and the
+v3 changes it led to, is in [docs/AUDIT.md](docs/AUDIT.md); reports in
+[docs/audit/](docs/audit/).
 
 ## Tests
 
 | Suite | What it proves | Run |
 | --- | --- | --- |
-| Contract (27 tests) | Every check in [AUDIT.md](docs/AUDIT.md) and a regression test per QCAI finding, on real hybrid-signed transactions from `@qorechain/sdk` verified with the real ML-DSA-87 implementation, plus a real QoreX testnet transaction read byte for byte | `cd contracts && pnpm test` |
+| Contract (31 tests) | Every check in [AUDIT.md](docs/AUDIT.md), a regression test per QCAI finding, key rotation after signing, on real hybrid-signed transactions from `@qorechain/sdk` verified with the real ML-DSA-87 implementation, plus a real QoreX testnet transaction read byte for byte | `cd contracts && pnpm test` |
 | Live end-to-end | Fresh accounts on qorechain-diana: create, sign, execute, decline, withdraw, idempotent relaying, tampered terms, outsiders, wrong-key withdrawal; three-way verification | `cd web && pnpm e2e` |
 | Browser end-to-end | Two QoreX wallets ([`@qorechain/qorex-wallet-mock`](https://www.npmjs.com/package/@qorechain/qorex-wallet-mock), real hybrid signing) click through the real UI on testnet: create, refuse a wrong file, sign, verify, export and offline-verify evidence, My agreements; every page fits a 390 px phone | `cd web && pnpm dev` then `pnpm ui-e2e` |
 

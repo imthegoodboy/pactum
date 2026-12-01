@@ -192,6 +192,8 @@ export async function getAgreement(id: Hex): Promise<Agreement | undefined> {
       status: a.status,
       signedCount: a.signedCount,
       cancelTx: a.cancelTx,
+      cancelBlock: a.cancelBlock,
+      cancelKeyHash: a.cancelKeyHash,
       label: a.label,
       parties: a.parties.map((p) => getAddress(p)),
       seals: a.seals.map((s) => ({ ...s }) as Seal),
@@ -234,15 +236,55 @@ export async function agreementIdsForDocument(docHash: Hex): Promise<Hex[]> {
   ];
 }
 
-/** The EVM transaction that sealed a party's response, found from the block the contract recorded. */
-export async function findSealingTx(id: Hex, party: Address, sealedBlock: bigint): Promise<Hex | undefined> {
-  if (sealedBlock === 0n) return undefined;
-  const logs = await publicClient.getLogs({ address: PACTUM.address, fromBlock: sealedBlock, toBlock: sealedBlock });
-  const events = parseEventLogs({ abi: PACTUM.abi, logs, eventName: ["Signed", "Declined"] });
-  const hit = events.find(
+export interface SealEvent {
+  /** The EVM transaction in which the contract verified and recorded it. */
+  evmTx: Hex;
+  /** The ML-DSA-87 key the contract verified it with, from the event log. */
+  publicKey: Hex;
+}
+
+/**
+ * The event the contract emitted when it sealed a party's response (or the
+ * creator's withdrawal), found from the block the contract recorded. It holds
+ * the exact key used, so the signature stays checkable after key rotation.
+ */
+export async function findSealEvent(id: Hex, party: Address | "cancel", block: bigint): Promise<SealEvent | undefined> {
+  if (block === 0n) return undefined;
+  const logs = await publicClient.getLogs({ address: PACTUM.address, fromBlock: block, toBlock: block });
+  if (party === "cancel") {
+    const hit = parseEventLogs({ abi: PACTUM.abi, logs, eventName: "Cancelled" }).find(
+      (e) => e.args.id.toLowerCase() === id.toLowerCase(),
+    );
+    return hit && { evmTx: hit.transactionHash, publicKey: hit.args.pqcPublicKey };
+  }
+  const hit = parseEventLogs({ abi: PACTUM.abi, logs, eventName: ["Signed", "Declined"] }).find(
     (e) => e.args.id.toLowerCase() === id.toLowerCase() && getAddress(e.args.party) === getAddress(party),
   );
-  return hit?.transactionHash;
+  return hit && { evmTx: hit.transactionHash, publicKey: hit.args.pqcPublicKey };
+}
+
+/** The EVM transaction that sealed a party's response. */
+export async function findSealingTx(id: Hex, party: Address, sealedBlock: bigint): Promise<Hex | undefined> {
+  return (await findSealEvent(id, party, sealedBlock))?.evmTx;
+}
+
+/** The terms' salt, from the AgreementCreated event (in the creator's sealing block). */
+export async function findCreationSalt(id: Hex, block: bigint): Promise<Hex | undefined> {
+  const logs = await publicClient.getLogs({ address: PACTUM.address, fromBlock: block, toBlock: block });
+  const hit = parseEventLogs({ abi: PACTUM.abi, logs, eventName: "AgreementCreated" }).find(
+    (e) => e.args.id.toLowerCase() === id.toLowerCase(),
+  );
+  return hit?.args.salt;
+}
+
+/** Totals and the newest agreements, straight from the contract. */
+export async function pactumActivity(limit = 6): Promise<{ agreements: bigint; signatures: bigint; recent: Hex[] }> {
+  const [agreements, signatures, recent] = await Promise.all([
+    publicClient.readContract({ address: PACTUM.address, abi: PACTUM.abi, functionName: "agreementCount" }),
+    publicClient.readContract({ address: PACTUM.address, abi: PACTUM.abi, functionName: "signatureCount" }),
+    publicClient.readContract({ address: PACTUM.address, abi: PACTUM.abi, functionName: "recentAgreements", args: [BigInt(limit)] }),
+  ]);
+  return { agreements, signatures, recent: [...recent] };
 }
 
 /** Re-run the contract's own verification of a proof, live (eth_call). */

@@ -1,10 +1,12 @@
 const dateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+// Legal records need the time zone next to the time.
 const dateTimeFmt = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "short",
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
+  timeZoneName: "short",
 });
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 

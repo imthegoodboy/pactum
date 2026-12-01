@@ -6,7 +6,7 @@ import { explorerTx, NETWORK } from "../lib/config";
 import { addPending, removePending } from "../lib/pending";
 import { signAction, WalletError } from "../lib/qorex";
 import { sealOnChain, SealError, type SealResult } from "../lib/relayClient";
-import { Steps, type StepState } from "./Bits";
+import { Note, Steps, type StepState } from "./Bits";
 
 type Phase = "idle" | "wallet" | "including" | "sealing" | "done" | "failed";
 
@@ -153,40 +153,30 @@ export function ActionProgress({
           },
         ]}
       />
-      {state.phase === "failed" && (
-        <div className={`notice ${signedButUnsealed ? "warn" : "bad"}`} role="alert">
-          <div className="notice-body">
-            {signedButUnsealed ? (
-              <>
-                <span>
-                  <strong>Your signature is on QoreChain, but it is not sealed yet.</strong> {state.error}
-                </span>
-                <span className="small">
-                  Nothing is lost: this browser remembers the transaction, and anyone can seal it later from its hash.
-                </span>
-                {onRetrySeal && state.errorCode !== "AlreadyResponded" && (
-                  <span>
-                    <button className="btn" onClick={onRetrySeal}>
-                      Try sealing again
-                    </button>
-                  </span>
-                )}
-              </>
-            ) : (
-              <>
-                <span>{state.error}</span>
-                {state.errorCode === "INSUFFICIENT_FUNDS" && (
-                  <span>
-                    <a href={NETWORK.faucet} target="_blank" rel="noreferrer">
-                      Get free test QOR from the faucet
-                    </a>
-                  </span>
-                )}
-              </>
+      {state.phase === "failed" &&
+        (signedButUnsealed ? (
+          <Note tone="warn" role="alert">
+            <strong>Your signature is on QoreChain, but it is not sealed yet.</strong>
+            <span>{state.error}</span>
+            <span className="xs">Nothing is lost: this browser remembers the transaction, and anyone can seal it later from its hash.</span>
+            {onRetrySeal && state.errorCode !== "AlreadyResponded" && (
+              <span>
+                <button className="btn" onClick={onRetrySeal}>
+                  Try sealing again
+                </button>
+              </span>
             )}
-          </div>
-        </div>
-      )}
+          </Note>
+        ) : (
+          <Note tone="bad" role="alert">
+            <span>{state.error}</span>
+            {state.errorCode === "INSUFFICIENT_FUNDS" && (
+              <a href={NETWORK.faucet} target="_blank" rel="noreferrer">
+                Get free test QOR from the faucet
+              </a>
+            )}
+          </Note>
+        ))}
     </div>
   );
 }
