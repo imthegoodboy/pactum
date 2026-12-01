@@ -89,33 +89,40 @@ Details, including where each check happens and which test covers it:
 
 | | |
 | --- | --- |
-| Pactum contract | [`0x20ddbB1bb8D79bFd87821F4250eE8966DF242A1C`](https://explore.qore.network/address/0x20ddbB1bb8D79bFd87821F4250eE8966DF242A1C) |
-| Deployment | [`0xc758f508…`](https://explore.qore.network/tx/0xc758f5086bfa8c9753c507c56c88fc056f9bcd55c7976a6caf3995dc2c055c7a), block 11,085,843 |
+| Pactum contract | [`0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B`](https://explore.qore.network/address/0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B) |
+| Deployment | [`0xb18b2571…`](https://explore.qore.network/tx/0xb18b2571cc365033c1d5f11eedc748e0cb24a0af7541b759d682a843dc4f8ed7), block 11,087,702, after the QCAI Stage 1 fixes |
+| First deployment | [`0x20ddbB1b…2A1C`](https://explore.qore.network/address/0x20ddbB1bb8D79bFd87821F4250eE8966DF242A1C), the version audited in Stage 1 |
 | Deployer | `qor1p5xf5n9eyuzlff0u06a0ss8v9hmunlhj6qqmee` |
 | Relayer | `qor1acm4wg5kjz45mz7jj8wlndcy4hquuqarhyerc4` (EVM window scoped to Pactum) |
 | Creator’s wallet (QoreX) | `qor1z9v4dxqyz8fmm8cdyemtt4fnvdnvg3ska9kank` |
 
 An agreement created and signed **through the web UI** by two QoreX-derived
-wallets (`0x3986a18a…3c7c`, executed):
+wallets (`0x7fd2b1d5…fe68`, executed):
 
 | Party | Hybrid-signed native tx | Sealed by the contract |
 | --- | --- | --- |
-| `qor1ua4453…8ujfea` (creator) | [`2DB36498…5F44`](https://explore.qore.network/tx/2DB364986F474E8481E77420CB494E6FE3CF49BFE1848A0ABD31130874BE5F44) | [`0x6c68fcb3…8aa6`](https://explore.qore.network/tx/0x6c68fcb39c8c8e4873b13e190568005813d826bda2ed43a030d73a7014aa8aa6) |
-| `qor1r7v8lk…yqd9wz` | [`AF4DD9AE…FB7D`](https://explore.qore.network/tx/AF4DD9AE3A99C6572764D2DF5FD0ED6B4351EDF0E4CAA833ABF724C5CE3CFB7D) | [`0x6c1e6c9a…c10a`](https://explore.qore.network/tx/0x6c1e6c9a3350c42b9548b1f2da8ba408250c7424fbc1b876077f6ee03cd1c10a) |
+| `qor1mz0ad7…ccheq` (creator) | [`2707F2F2…0A28`](https://explore.qore.network/tx/2707F2F27D20F82BA2A3829C4DC69699EE1E6FE5DAA0741E5D4E7B55997D0A28) | [`0x9ec49e29…cb0c`](https://explore.qore.network/tx/0x9ec49e290fd7d73c89f01dd6916ae608bd234db14d87f6fe7a06e8fa9e4dcb0c) |
+| `qor14w8k4e…lnnq9h` | [`484853C6…2528`](https://explore.qore.network/tx/484853C6B9910EDCCB20C15567D1409DF1D3AAFBCB1B34457EAC59962AC12528) | [`0x92591181…63a4`](https://explore.qore.network/tx/0x9259118157001ddd70266b9608b7049f4bf5fae75b16322a477206fa70f763a4) |
 
 Check any of it yourself:
 
 ```sh
-cd contracts && pnpm check-proof 2DB364986F474E8481E77420CB494E6FE3CF49BFE1848A0ABD31130874BE5F44
+cd contracts && pnpm check-proof 2707F2F27D20F82BA2A3829C4DC69699EE1E6FE5DAA0741E5D4E7B55997D0A28
 #   ML-DSA-87    VALID, verified on chain by Pactum via pqcVerify
-cd web && pnpm run agreement 0x3986a18a332545469a2a4ccb1c1ad9ed095812df8bab02df09058fb6c1be3c7c
+cd web && pnpm run agreement 0x7fd2b1d5b8d13f7d894103b0822b3223a8cdd6eb9506fa33eb65e48b43ccfe68
 ```
+
+## Security audit
+
+QCAI audit (EVM/Solidity setting): Stage 1 report, every finding with its fix or
+reason and regression test, and Stage 2 are in [docs/AUDIT.md](docs/AUDIT.md)
+and [docs/audit/](docs/audit/).
 
 ## Tests
 
 | Suite | What it proves | Run |
 | --- | --- | --- |
-| Contract (21 tests) | Every check in [AUDIT.md](docs/AUDIT.md), on real hybrid-signed transactions from `@qorechain/sdk` verified with the real ML-DSA-87 implementation, plus a real QoreX testnet transaction read byte for byte | `cd contracts && pnpm test` |
+| Contract (27 tests) | Every check in [AUDIT.md](docs/AUDIT.md) and a regression test per QCAI finding, on real hybrid-signed transactions from `@qorechain/sdk` verified with the real ML-DSA-87 implementation, plus a real QoreX testnet transaction read byte for byte | `cd contracts && pnpm test` |
 | Live end-to-end | Fresh accounts on qorechain-diana: create, sign, execute, decline, withdraw, idempotent relaying, tampered terms, outsiders, wrong-key withdrawal; three-way verification | `cd web && pnpm e2e` |
 | Browser end-to-end | Two QoreX wallets ([`@qorechain/qorex-wallet-mock`](https://www.npmjs.com/package/@qorechain/qorex-wallet-mock), real hybrid signing) click through the real UI on testnet: create, refuse a wrong file, sign, verify, export and offline-verify evidence, My agreements; every page fits a 390 px phone | `cd web && pnpm dev` then `pnpm ui-e2e` |
 

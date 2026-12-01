@@ -1,5 +1,5 @@
 // Flattened for the QCAI audit: contracts/contracts/HybridTx.sol + contracts/contracts/Pactum.sol
-// Deployed on qorechain-diana at 0x20ddbB1bb8D79bFd87821F4250eE8966DF242A1C
+// Deployed on qorechain-diana at 0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
@@ -24,6 +24,10 @@ library HybridTx {
     error MissingPqcSignature();
     error DuplicatePqcSignature();
     error UnsupportedPqcAlgorithm(uint256 algorithmId);
+    error UnexpectedPqcSignatureLength(uint256 length);
+
+    /// FIPS 204: every ML-DSA-87 signature is exactly this long.
+    uint256 internal constant ML_DSA_87_SIGNATURE_BYTES = 4627;
 
     /// keccak256 of the extension's protobuf type URL.
     bytes32 private constant PQC_EXT_TYPE_HASH = keccak256("/qorechain.pqc.v1.PQCHybridSignature");
@@ -191,6 +195,7 @@ library HybridTx {
         if (pos != valueEnd) revert MalformedTx();
         if (algorithmId != ALG_ML_DSA_87) revert UnsupportedPqcAlgorithm(algorithmId);
         if (sigEnd == sigStart) revert MissingPqcSignature();
+        if (sigEnd - sigStart != ML_DSA_87_SIGNATURE_BYTES) revert UnexpectedPqcSignatureLength(sigEnd - sigStart);
         return (true, sigStart, sigEnd);
     }
 
@@ -246,6 +251,11 @@ interface IQorePQC {
 ///         registered key from the `pqcKeyStatus` precompile and checks the
 ///         signature with the `pqcVerify` precompile. The relayer is untrusted:
 ///         it can only deliver what the party signed.
+///
+///         Access control: `msg.sender` is never used to authorise anything.
+///         Every state change requires the acting party's ML-DSA-87 signature
+///         (see `_authenticate`). A sender check would rest on a classical
+///         secp256k1 key, the very thing a quantum attacker can forge.
 ///
 ///         The document never touches the chain. Only its SHA-256 fingerprint
 ///         is recorded, inside the terms every party signs.
@@ -332,6 +342,10 @@ contract Pactum {
     address public constant PQC_VERIFY = 0x0000000000000000000000000000000000000a01;
     address public constant PQC_KEY_STATUS = 0x0000000000000000000000000000000000000a02;
     uint8 public constant ALG_ML_DSA_87 = 1;
+    /// FIPS 204: every ML-DSA-87 public key is exactly this long.
+    uint256 public constant ML_DSA_87_PUBLIC_KEY_BYTES = 2592;
+    /// Bounds every loop over parties (at most 16 * 15 / 2 = 120 comparisons
+    /// when checking for duplicates), so no loop in this contract is unbounded.
     uint256 public constant MAX_PARTIES = 16;
     uint256 public constant MAX_LABEL_BYTES = 80;
     bytes32 public constant ID_DOMAIN = keccak256("Pactum.Agreement.v1");
@@ -383,6 +397,7 @@ contract Pactum {
     error PqcKeyNotRegistered(address account);
     error UnsupportedKeyAlgorithm(address account, uint8 algorithmId);
     error InvalidPqcSignature(address account);
+    error UnexpectedPqcKey(address account, uint256 length);
     error PqcPrecompileUnavailable();
 
     constructor(string memory nativeChainId_) {
@@ -445,8 +460,11 @@ contract Pactum {
         emit Declined(id, party, nativeTx);
     }
 
-    /// Withdraw an agreement that is still open (memo `pactum:v1:cancel:<id>`,
-    /// signed by the creator).
+    /// Withdraw an agreement that is still open (memo `pactum:v1:cancel:<id>`).
+    ///
+    /// Only the creator can withdraw: `_authenticate(a.creator, …)` reverts
+    /// unless the proof carries the creator's own ML-DSA-87 signature over
+    /// this exact memo. Who submits the transaction does not matter.
     function cancel(bytes32 id, HybridProof calldata proof) external {
         Agreement storage a = _requireOpen(id);
         bytes32 nativeTx = _authenticate(a.creator, "cancel", id, proof);
@@ -519,7 +537,9 @@ contract Pactum {
     {
         bytes32[] storage all = _byParty[party];
         if (offset >= all.length) return new bytes32[](0);
-        uint256 end = offset + limit > all.length ? all.length : offset + limit;
+        // Compare against the remaining length, never compute offset + limit:
+        // a caller may pass any limit, including type(uint256).max.
+        uint256 end = limit >= all.length - offset ? all.length : offset + limit;
         ids = new bytes32[](end - offset);
         for (uint256 i = offset; i < end; ++i) ids[i - offset] = all[i];
     }
@@ -542,7 +562,7 @@ contract Pactum {
         memo = proof.body[p.memoStart:p.memoEnd];
         nativeTx = p.txHash;
         (bool registered, uint8 algorithmId, bytes memory pubkey) = _keyStatus(account);
-        if (registered && algorithmId == ALG_ML_DSA_87) {
+        if (registered && algorithmId == ALG_ML_DSA_87 && pubkey.length == ML_DSA_87_PUBLIC_KEY_BYTES) {
             valid = _pqcVerify(pubkey, proof.body[p.sigStart:p.sigEnd], p.signBytes);
         }
     }
@@ -612,6 +632,9 @@ contract Pactum {
 
         bytes calldata memo = proof.body[p.memoStart:p.memoEnd];
         bytes memory expected = expectedMemo(action, id);
+        // Solidity has no == for dynamic bytes; comparing keccak256 digests is
+        // the standard exact comparison (equal digests mean equal bytes, with
+        // collision resistance), and it costs the same for any memo length.
         if (keccak256(memo) != keccak256(expected)) revert WrongMemo(memo, expected);
 
         nativeTx = p.txHash;
@@ -620,6 +643,7 @@ contract Pactum {
         (bool registered, uint8 algorithmId, bytes memory pubkey) = _keyStatus(account);
         if (!registered) revert PqcKeyNotRegistered(account);
         if (algorithmId != ALG_ML_DSA_87) revert UnsupportedKeyAlgorithm(account, algorithmId);
+        if (pubkey.length != ML_DSA_87_PUBLIC_KEY_BYTES) revert UnexpectedPqcKey(account, pubkey.length);
         if (!_pqcVerify(pubkey, proof.body[p.sigStart:p.sigEnd], p.signBytes)) {
             revert InvalidPqcSignature(account);
         }
@@ -643,7 +667,9 @@ contract Pactum {
         (bool ok, bytes memory ret) =
             PQC_VERIFY.staticcall(abi.encodeCall(IQorePQC.pqcVerify, (pubkey, signature, message)));
         if (!ok) return false; // the precompile rejects malformed input by reverting
-        if (ret.length < 32) revert PqcPrecompileUnavailable();
+        // Exactly one ABI-encoded bool. abi.decode also reverts on any word
+        // other than 0 or 1, so a misbehaving precompile can never read as valid.
+        if (ret.length != 32) revert PqcPrecompileUnavailable();
         return abi.decode(ret, (bool));
     }
 

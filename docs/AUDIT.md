@@ -6,25 +6,29 @@ The Pactum contract is audited with QoreChain's QCAI auditor at
 <https://dashboard.qorechain.io/audit>, using the **Ethereum (EVM/Solidity)**
 setting for both stages. The audited source is the single file
 [`docs/audit/Pactum.flat.sol`](audit/Pactum.flat.sol): `HybridTx.sol` and
-`Pactum.sol` flattened, exactly as deployed at
-`0x20ddbB1bb8D79bFd87821F4250eE8966DF242A1C` on `qorechain-diana`.
+`Pactum.sol` flattened, exactly as deployed.
 
-| Stage | Date (UTC) | Report |
-| --- | --- | --- |
-| 1 | _pending_ | `docs/audit/stage-1.pdf` |
-| 2 | _pending_ | `docs/audit/stage-2.pdf` |
+| Stage | Date | Source audited | Result | Report |
+| --- | --- | --- | --- | --- |
+| 1 | 1 Dec 2026, 18:04 (as printed on the report) | first deployment, `0x20ddbB1b…2A1C` | 72/100, medium; 5 findings | [stage-1.pdf](audit/stage-1.pdf) |
+| 2 | _to run_ | after the fixes below, `0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B` | | `stage-2.pdf` |
 
 The readiness rating is produced only by the CosmWasm setting today, so the EVM
-setting shows "Not scored"; that is expected.
+setting shows "Not scored for this setting"; that is expected.
 
 ### Stage 1 findings and what was done
 
-Every Stage 1 finding is listed here as fixed (with its regression test),
-or as a false positive with the reason.
+The fixes changed the contract, so it was redeployed at
+`0x6595e598Cc0085508Ba4633fCC6013C9f97C8F8B`. Each finding has a regression
+test in `contracts/test/Pactum.ts`, under “QCAI audit stage 1 regressions”.
 
-| # | Severity | Finding | Resolution |
-| --- | --- | --- | --- |
-| _filled in after Stage 1_ | | | |
+| # | Severity | Finding | Resolution | Regression test |
+| --- | --- | --- | --- | --- |
+| 1 | High | Missing access control on `cancel`: “only the creator can call the cancel function” | **False positive, made explicit.** `cancel` is restricted to the creator, by signature rather than by sender: `_authenticate(a.creator, "cancel", id, proof)` reverts unless the proof carries the creator’s own ML-DSA-87 signature over `pactum:v1:cancel:<id>`. A `msg.sender` check would be weaker: it rests on a classical secp256k1 key, which is what a quantum attacker can forge, and it would block the untrusted relayer that QoreX users depend on. The contract now documents that `msg.sender` is never used for authorisation. | `#1 access control is the creator's ML-DSA-87 signature; msg.sender is irrelevant` (a stranger relaying another party’s withdrawal is refused; the creator’s is accepted whoever relays it), and the earlier `nobody but the creator can cancel` |
+| 2 | Medium | Potential overflow in array indexing | **Fixed.** Array indexing was already bounds-checked (Solidity 0.8, and `parties[0]` only after `parties.length ≥ 1` is enforced), but `agreementsOf(party, offset, limit)` computed `offset + limit`, which reverted for very large `limit`. It now compares `limit` with the remaining length, so any `limit` works. | `#2 pagination cannot overflow, whatever limit is passed` |
+| 3 | Medium | Unchecked precompile return values | **Fixed (hardened).** Return data was already length-checked and ABI-decoded (which rejects non-boolean words). Now: the registered key must be exactly 2,592 bytes (ML-DSA-87, FIPS 204) or the action reverts with `UnexpectedPqcKey`; the signature must be exactly 4,627 bytes or `UnexpectedPqcSignatureLength`; and `pqcVerify` must answer with exactly one 32-byte word or the call fails closed with `PqcPrecompileUnavailable`. | `#3 rejects a registered key that is not an ML-DSA-87 key (2,592 bytes)`, `#3 rejects a signature that is not an ML-DSA-87 signature (4,627 bytes)`, `#3 a precompile answering with anything but one 32-byte bool fails closed` |
+| 4 | Low | Unbounded loop in party validation; suggests a mapping | **False positive, documented.** Every party loop is bounded by `MAX_PARTIES = 16`; the duplicate check is at most 120 comparisons in memory. A mapping would add storage writes, costing more gas, for no gain at this size. The bound is now documented on the constant. | `#2 and #4 the largest agreement (16 parties) is created; every party loop is bounded` (asserts it stays under 3,000,000 gas) |
+| 5 | Info | Explain why the memo is compared by hash | **Fixed.** Comment added: Solidity has no `==` for dynamic bytes; comparing keccak256 digests is the standard exact comparison and costs the same for any memo length. | Covered by the memo tests: `rejects a proof whose memo names another agreement` / `… another action` |
 
 ## Where the post-quantum checks are, and what they protect
 

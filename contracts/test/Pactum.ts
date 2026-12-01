@@ -370,6 +370,99 @@ describe("Pactum", async () => {
     });
   });
 
+  describe("QCAI audit stage 1 regressions", () => {
+    it("#1 access control is the creator's ML-DSA-87 signature; msg.sender is irrelevant", async () => {
+      const pactum = await deploy();
+      const { id } = await created(pactum, [alice, bob]);
+      const [, stranger] = await viem.getWalletClients();
+
+      // A party other than the creator cannot withdraw, whoever submits it.
+      const notCreator = await signed(bob, memo("cancel", id));
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        pactum.write.cancel([id, notCreator.proof], { account: stranger.account }),
+        pactum,
+        "InvalidPqcSignature",
+        [getAddress(alice.evm)],
+      );
+      // The creator's signature withdraws, even when a stranger relays it.
+      const creator = await signed(alice, memo("cancel", id));
+      await pactum.write.cancel([id, creator.proof], { account: stranger.account });
+      assert.equal(await pactum.read.statusOf([id]), Status.Cancelled);
+    });
+
+    it("#2 pagination cannot overflow, whatever limit is passed", async () => {
+      const pactum = await deploy();
+      const one = await created(pactum, [alice, bob]);
+      const two = await created(pactum, [alice, carol]);
+      const max = 2n ** 256n - 1n;
+      assert.deepEqual(await pactum.read.agreementsOf([getAddress(alice.evm), 0n, max]), [one.id, two.id]);
+      assert.deepEqual(await pactum.read.agreementsOf([getAddress(alice.evm), 1n, max]), [two.id]);
+      assert.deepEqual(await pactum.read.agreementsOf([getAddress(alice.evm), max, max]), []);
+    });
+
+    it("#3 rejects a registered key that is not an ML-DSA-87 key (2,592 bytes)", async () => {
+      const pactum = await deploy();
+      const { id } = await created(pactum, [alice, carol]);
+      const c = await signed(carol, memo("sign", id));
+      await pqc.keys.write.setKey([getAddress(carol.evm), bytesToHex(carol.pqc.publicKey.slice(0, 100))]);
+      try {
+        await viem.assertions.revertWithCustomErrorWithArgs(
+          pactum.write.sign([id, getAddress(carol.evm), c.proof]),
+          pactum,
+          "UnexpectedPqcKey",
+          [getAddress(carol.evm), 100n],
+        );
+      } finally {
+        await register(carol);
+      }
+    });
+
+    it("#3 rejects a signature that is not an ML-DSA-87 signature (4,627 bytes)", async () => {
+      const pactum = await deploy();
+      const t = terms([alice, bob]);
+      const id = await pactum.read.agreementId([t]);
+      const s = await signed(alice, memo("create", id));
+      const shortBody = withPqcSignature(Buffer.from(s.proof.body.slice(2), "hex"), s.pqcSignature.subarray(0, 4626));
+      await viem.assertions.revertWithCustomErrorWithArgs(
+        pactum.write.create([t, { ...s.proof, body: bytesToHex(shortBody) }]),
+        pactum,
+        "UnexpectedPqcSignatureLength",
+        [4626n],
+      );
+    });
+
+    it("#3 a precompile answering with anything but one 32-byte bool fails closed", async () => {
+      const pactum = await deploy();
+      const t = terms([alice, bob]);
+      const id = await pactum.read.agreementId([t]);
+      const s = await signed(alice, memo("create", id));
+      const bad = await viem.deployContract("BadPrecompile");
+      await networkHelpers.setCode(PQC_VERIFY, (await publicClient.getCode({ address: bad.address }))!);
+      try {
+        await viem.assertions.revertWithCustomError(pactum.write.create([t, s.proof]), pactum, "PqcPrecompileUnavailable");
+      } finally {
+        pqc = await installPrecompiles();
+        await register(alice);
+        await register(bob);
+        await register(carol);
+      }
+    });
+
+    it("#2 and #4 the largest agreement (16 parties) is created; every party loop is bounded", async () => {
+      const pactum = await deploy();
+      const others = Array.from({ length: 15 }, (_, i) => getAddress(`0x${(0xa11ce + i).toString(16).padStart(40, "0")}`));
+      const t = { ...terms([alice]), parties: [getAddress(alice.evm), ...others] };
+      const id = await pactum.read.agreementId([t]);
+      const s = await signed(alice, memo("create", id));
+      const hash = await pactum.write.create([t, s.proof]);
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      const a = await pactum.read.getAgreement([id]);
+      assert.equal(a.parties.length, 16);
+      assert.equal(a.seals.length, 16);
+      assert.ok(receipt.gasUsed < 3_000_000n, `16-party create used ${receipt.gasUsed} gas`);
+    });
+  });
+
   describe("precompiles", () => {
     it("fails closed when the PQC precompiles are absent", async () => {
       const pactum = await deploy();
@@ -389,7 +482,29 @@ describe("Pactum", async () => {
   });
 });
 
-// ── protobuf helper for the parsing tests ───────────────────────────────
+// ── protobuf helpers for the parsing tests ──────────────────────────────
+function varint(n: number): Buffer {
+  const out: number[] = [];
+  while (n >= 0x80) {
+    out.push((n & 0x7f) | 0x80);
+    n = Math.floor(n / 128);
+  }
+  out.push(n);
+  return Buffer.from(out);
+}
+
+function lenField(num: number, payload: Uint8Array | string): Buffer {
+  const bytes = typeof payload === "string" ? Buffer.from(payload) : Buffer.from(payload);
+  return Buffer.concat([varint(num * 8 + 2), varint(bytes.length), bytes]);
+}
+
+/** The same TxBody with its PQC extension carrying `signature` instead. */
+function withPqcSignature(body: Uint8Array, signature: Uint8Array): Uint8Array {
+  const ext = Buffer.concat([Buffer.from([0x08]), varint(1), lenField(2, signature)]);
+  const any = Buffer.concat([lenField(1, "/qorechain.pqc.v1.PQCHybridSignature"), lenField(2, ext)]);
+  return Uint8Array.from(Buffer.concat([removeField(body, 1023), lenField(1023, any)]));
+}
+
 /** Drop every occurrence of a length-delimited field from a message. */
 function removeField(buf: Uint8Array, fieldNumber: number): Uint8Array {
   const parts: Buffer[] = [];

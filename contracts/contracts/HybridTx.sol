@@ -22,6 +22,10 @@ library HybridTx {
     error MissingPqcSignature();
     error DuplicatePqcSignature();
     error UnsupportedPqcAlgorithm(uint256 algorithmId);
+    error UnexpectedPqcSignatureLength(uint256 length);
+
+    /// FIPS 204: every ML-DSA-87 signature is exactly this long.
+    uint256 internal constant ML_DSA_87_SIGNATURE_BYTES = 4627;
 
     /// keccak256 of the extension's protobuf type URL.
     bytes32 private constant PQC_EXT_TYPE_HASH = keccak256("/qorechain.pqc.v1.PQCHybridSignature");
@@ -189,6 +193,7 @@ library HybridTx {
         if (pos != valueEnd) revert MalformedTx();
         if (algorithmId != ALG_ML_DSA_87) revert UnsupportedPqcAlgorithm(algorithmId);
         if (sigEnd == sigStart) revert MissingPqcSignature();
+        if (sigEnd - sigStart != ML_DSA_87_SIGNATURE_BYTES) revert UnexpectedPqcSignatureLength(sigEnd - sigStart);
         return (true, sigStart, sigEnd);
     }
 
