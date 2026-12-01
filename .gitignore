@@ -1,0 +1,19 @@
+# secrets: never commit keys, mnemonics or recovery codes
+.env
+.env.*
+!.env.example
+
+# dependencies and build output
+node_modules/
+dist/
+artifacts/
+cache/
+types/
+coverage/
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
